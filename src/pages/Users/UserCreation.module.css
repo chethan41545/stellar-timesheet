@@ -1,0 +1,213 @@
+.page {
+    display: flex;
+    flex-direction: column;
+    max-width: 920px;
+}
+
+/* src/styles/globals.css carries a global box-sizing reset but is never
+   imported, and importing it now would restyle every input and button in the
+   app. Scoping the reset here keeps explicit sizes behaving as written. */
+.page,
+.page *,
+.page *::before,
+.page *::after {
+    box-sizing: border-box;
+}
+
+/* ---------- header ---------- */
+.header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.back {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    padding: 0;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 10px !important;
+    background: var(--ui-surface);
+    color: var(--ui-ink-2);
+    cursor: pointer;
+    transition: background 140ms var(--ui-ease), color 140ms var(--ui-ease);
+}
+
+.back:hover {
+    background: var(--ui-navy-050);
+    color: var(--ui-navy-800);
+    border-color: var(--ui-navy-600);
+}
+
+.headText {
+    min-width: 0;
+    flex: 1;
+}
+
+.title {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    color: var(--ui-ink);
+    line-height: 1.25;
+}
+
+.subtitle {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ui-ink-2);
+}
+
+/* ---------- notice ---------- */
+.notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 11px 14px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(245, 165, 36, 0.32);
+    border-radius: var(--ui-radius-sm);
+    background: rgba(245, 165, 36, 0.09);
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: #8a5406;
+}
+
+.noticeIcon {
+    flex-shrink: 0;
+    margin-top: 1px;
+    color: var(--ui-amber);
+}
+
+.notice code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(138, 84, 6, 0.12);
+    font-size: 10.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---------- identity strip ---------- */
+.identity {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    box-shadow: var(--ui-shadow-xs);
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #fff;
+}
+
+.identityName {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ui-ink);
+}
+
+.identityMeta {
+    margin: 3px 0 0;
+    font-size: 11.5px;
+    color: var(--ui-ink-3);
+}
+
+.identity>:last-child {
+    margin-left: auto;
+}
+
+.statusTag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--ui-pill);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.statusDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.statusOn {
+    background: rgba(22, 193, 114, 0.1);
+    border: 1px solid rgba(22, 193, 114, 0.28);
+    color: #0f8f54;
+}
+
+.statusOff {
+    background: rgba(255, 92, 122, 0.09);
+    border: 1px solid rgba(255, 92, 122, 0.26);
+    color: #c0344d;
+}
+
+/* ---------- sections ---------- */
+.sections {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* ---------- actions ---------- */
+.actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 18px;
+    padding: 14px 16px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    box-shadow: var(--ui-shadow-xs);
+    flex-wrap: wrap;
+}
+
+.actionsHint {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    color: var(--ui-ink-3);
+}
+
+.actionsButtons {
+    display: flex;
+    gap: 9px;
+    margin-left: auto;
+}
+
+@media (max-width: 640px) {
+    .actionsButtons {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .actionsButtons>* {
+        flex: 1;
+    }
+}

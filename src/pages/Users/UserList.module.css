@@ -1,0 +1,200 @@
+.page {
+    display: flex;
+    flex-direction: column;
+}
+
+/* src/styles/globals.css carries a global box-sizing reset but is never
+   imported, and importing it now would restyle every input and button in the
+   app. Scoping the reset here keeps explicit sizes behaving as written. */
+.page,
+.page *,
+.page *::before,
+.page *::after {
+    box-sizing: border-box;
+}
+
+/* ---------- header ---------- */
+.header {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 22px;
+}
+
+.title {
+    margin: 0;
+    font-size: 23px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+    color: var(--ui-ink);
+    line-height: 1.2;
+}
+
+.subtitle {
+    margin: 6px 0 0;
+    max-width: 62ch;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ui-ink-2);
+}
+
+.header>:last-child {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+/* ---------- metrics ---------- */
+.metrics {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    margin-bottom: 22px;
+}
+
+/* ---------- user cell ---------- */
+.person {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: #fff;
+}
+
+.personText {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.personName {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ui-ink);
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.personName:hover {
+    color: var(--ui-navy-800);
+    text-decoration: underline;
+}
+
+.personEmail {
+    font-size: 10.5px;
+    color: var(--ui-ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---------- role cell ---------- */
+.roleTag {
+    display: inline-block;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: var(--ui-pill);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.roleAdmin {
+    background: rgba(124, 92, 255, 0.1);
+    border: 1px solid rgba(124, 92, 255, 0.28);
+    color: #5b3fd0;
+}
+
+.roleManager {
+    background: rgba(31, 77, 135, 0.09);
+    border: 1px solid rgba(31, 77, 135, 0.24);
+    color: var(--ui-navy-800);
+}
+
+.roleHr {
+    background: rgba(6, 182, 164, 0.1);
+    border: 1px solid rgba(6, 182, 164, 0.28);
+    color: #07867a;
+}
+
+.roleEmployee {
+    background: var(--ui-canvas);
+    border: 1px solid var(--ui-line-strong);
+    color: var(--ui-ink-2);
+}
+
+/* ---------- other cells ---------- */
+.org {
+    font-size: 12px;
+    color: var(--ui-ink-2);
+}
+
+.statusTag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--ui-pill);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.statusDot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.statusOn {
+    background: rgba(22, 193, 114, 0.1);
+    border: 1px solid rgba(22, 193, 114, 0.28);
+    color: #0f8f54;
+}
+
+.statusOff {
+    background: rgba(255, 92, 122, 0.09);
+    border: 1px solid rgba(255, 92, 122, 0.26);
+    color: #c0344d;
+}
+
+.added {
+    font-size: 11.5px;
+    color: var(--ui-ink-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.muted {
+    font-size: 11.5px;
+    color: var(--ui-ink-3);
+}
+
+@media (max-width: 640px) {
+    .header {
+        flex-direction: column;
+    }
+
+    .header>:last-child {
+        margin-left: 0;
+        width: 100%;
+    }
+}

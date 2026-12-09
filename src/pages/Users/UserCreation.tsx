@@ -1,641 +1,386 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
-    Box,
-    Paper,
-    Typography,
-    TextField,
-    FormControl,
-    InputLabel,
-    Select,
-    MenuItem,
-    Stack,
-    Divider,
-    Chip,
-    Avatar,
-    Grid,
-    Alert,
-    alpha,
-    useTheme,
-    FormHelperText,
-    IconButton,
+  LuArrowLeft,
+  LuCircleAlert,
+  LuIdCard,
+  LuMail,
+  LuPencil,
+  LuSave,
+  LuShieldCheck,
+  LuUser,
+} from "react-icons/lu";
+import axios from "axios";
+import { toast } from "react-toastify";
 
-} from '@mui/material';
-import {
-    Person,
-    Email,
-    Business,
-    CheckCircle,
-    Cancel as CancelIcon,
-    History,
+import apiService from "../../services/apiService";
+import { API_ENDPOINTS } from "../../constants/apiUrls";
+import Button from "../../shared/Button/Button";
+import "../../shared/ui/theme.css";
+import FormSection from "../../shared/ui/FormSection/FormSection";
+import { TextField, Toggle } from "../../shared/ui/Field/Field";
+import Select from "../../shared/ui/Select/Select";
+import { avatarColor, initials } from "../../shared/ui/avatar";
+import type { SelectOption } from "../../shared/ui/types";
+import styles from "./UserCreation.module.css";
 
-} from '@mui/icons-material';
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+type Mode = "create" | "view" | "edit";
 
-import { useNavigate, useParams } from 'react-router-dom';
-import { useFormik } from 'formik';
-import * as Yup from 'yup';
-import apiService from '../../services/apiService';
-import { API_ENDPOINTS } from '../../constants/apiUrls';
-import Button from '../../shared/Button/Button';
-import CustomSkeleton from '../../shared/CustomSkeleton/CustomSkeleton';
-import CustomSwitch from '../../shared/Switch/CustomSwitch';
+type FormValues = {
+  name: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+};
+
+type Errors = Partial<Record<keyof FormValues, string>>;
+
+const EMPTY: FormValues = {
+  name: "",
+  email: "",
+  role: "",
+  is_active: true,
+};
+
+const EMAIL_DOMAIN = "@stellarit.com";
+
+const validate = (values: FormValues): Errors => {
+  const errors: Errors = {};
+
+  const name = values.name.trim();
+  if (!name) errors.name = "Name is required";
+  else if (name.length < 3) errors.name = "Use at least 3 characters";
+  else if (name.length > 50) errors.name = "Keep it under 50 characters";
+
+  const email = values.email.trim();
+  if (!email) errors.email = "Email is required";
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    errors.email = "Enter a valid email address";
+  else if (!email.toLowerCase().endsWith(EMAIL_DOMAIN))
+    errors.email = `Must be a ${EMAIL_DOMAIN} address`;
+
+  if (!values.role) errors.role = "Pick a role";
+
+  return errors;
+};
 
 const UserForm = () => {
-    const { id } = useParams();
-    const navigate = useNavigate();
-    const theme = useTheme();
+  const { id } = useParams();
+  const navigate = useNavigate();
 
-    const [mode, setMode] = useState(id ? (id === 'create' ? 'create' : 'view') : 'create');
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [userData, setUserData] = useState<any>({});
-    const [roles, setRoles] = useState<any>([]);
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
+  const isNew = !id || id === "create";
+  const [mode, setMode] = useState<Mode>(isNew ? "create" : "view");
 
-    // Mock roles - you can fetch from API if needed
-    // const roles = [
-    //     { value: 'Employee', label: 'Employee', icon: <Badge />, description: 'Regular employee with basic access' },
-    //     { value: 'Manager', label: 'Manager', icon: <ManageAccounts />, description: 'Can manage team and projects' },
-    //     { value: 'Super Admin', label: 'Super Admin', icon: <AdminPanelSettings />, description: 'Full system access and administration' },
-    // ];
+  const [values, setValues] = useState<FormValues>(EMPTY);
+  const [touched, setTouched] = useState<Partial<Record<keyof FormValues, boolean>>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [roles, setRoles] = useState<SelectOption[]>([]);
+  const [meta, setMeta] = useState<{ org_name?: string; created_at?: string }>({});
+  const [loading, setLoading] = useState(!isNew);
+  const [saving, setSaving] = useState(false);
 
-    // Validation schema
-    const validationSchema = Yup.object({
-        name: Yup.string()
-            .required('Name is required')
-            .min(2, 'Name must be at least 2 characters')
-            .max(100, 'Name must be less than 100 characters'),
-        email: Yup.string()
-            .required('Email is required')
-            .email('Invalid email address')
-            .matches(/@stellarit\.com$/, 'Email must be a Stellar IT email'),
-        role: Yup.string()
-            .required('Role is required'),
-        // .oneOf(['Employee', 'Manager', 'Super Admin'], 'Invalid role'),
-        is_active: Yup.boolean(),
-    });
+  const errors = useMemo(() => validate(values), [values]);
+  const readOnly = mode === "view";
 
-    // Formik initialization
-    const formik = useFormik({
-        initialValues: {
-            name: '',
-            email: '',
-            role: '',
-            is_active: true,
-        },
-        validationSchema,
-        onSubmit: async (values) => {
-            await handleSubmit(values);
-        },
-    });
+  const showError = (field: keyof FormValues) =>
+    (touched[field] || submitAttempted) && !readOnly ? errors[field] : undefined;
 
-    // Fetch user data for edit/view mode
-    useEffect(() => {
-        fetchUserRoles();
-        if (id && id !== 'create') {
-
-            fetchUserData();
-        }
-    }, [id]);
-
-    const fetchUserData = async () => {
-        setLoading(true);
-        try {
-            const payload = {
-                user_code: id
-            }
-            // Assuming you have an endpoint to get single user
-            const response = await apiService.postMethod(`${API_ENDPOINTS.GET_USER_DETAILS}`, payload);
-            const user = response.data.data;
-            setUserData(user);
-
-            // Set form values
-            formik.setValues({
-                name: user.name,
-                email: user.email,
-                role: user.role_code,
-                is_active: user.is_active,
-            });
-        } catch (error) {
-            console.error('Error fetching user:', error);
-            setError('Failed to load user data');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-
-    const fetchUserRoles = async () => {
-        setLoading(true);
-        try {
-            // Assuming you have an endpoint to get single user
-            const response = await apiService.getMethod(API_ENDPOINTS.GET_USER_ROLES);
-
-            const roles = response.data.data;
-            setRoles(roles);
-
-        } catch (error) {
-            console.error('Error fetching user:', error);
-            setError('Failed to load user data');
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleSubmit = async (values: any) => {
-        setSaving(true);
-        setError('');
-        setSuccess('');
-
-        console.log(values);
-
-        try {
-            if (mode === 'create') {
-                // Create new user
-                setLoading(true);
-                const response = await apiService.postMethod(API_ENDPOINTS.CREATE_USER, values);
-                setSuccess('User created successfully!');
-                setMode('view');
-                navigate(`/users/${response.data.data.user_code}`);
-            } else {
-                // Update existing user
-                await apiService.putMethod(`${API_ENDPOINTS.UPDATE_USER}/${id}`, values);
-                setSuccess('User updated successfully!');
-                // Refresh data
-                fetchUserData();
-            }
-        } catch (error: any) {
-            console.error('Error saving user:', error);
-            setError(error.response?.data?.message || 'Failed to save user');
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    const handleDelete = async () => {
-        if (window.confirm('Are you sure you want to delete this user?')) {
-            try {
-                await apiService.deleteMethod(`${API_ENDPOINTS.DELETE_USER}/${id}`);
-                navigate('/users');
-            } catch (error) {
-                console.error('Error deleting user:', error);
-                setError('Failed to delete user');
-            }
-        }
-    };
-
-    const handleEditToggle = () => {
-        setMode(mode === 'edit' ? 'view' : 'edit');
-    };
-
-    const formatDate = (dateString: any) => {
-        try {
-            return new Date(dateString).toLocaleDateString('en-US', {
-                year: 'numeric',
-                month: 'long',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-            });
-        } catch {
-            return dateString;
-        }
-    };
-
-    const getRoleColor = (role: any) => {
-        switch (role) {
-            case 'Super Admin':
-                return 'error';
-            case 'Manager':
-                return 'warning';
-            case 'Employee':
-                return 'info';
-            default:
-                return 'default';
-        }
-    };
-
-    if (loading && mode !== 'create') {
-        return (
-            <Box sx={{ p: 3 }}>
-                <CustomSkeleton height={400} />
-            </Box>
+  useEffect(() => {
+    let cancelled = false;
+    apiService
+      .getMethod(API_ENDPOINTS.GET_USER_ROLES)
+      .then((response) => {
+        if (cancelled) return;
+        setRoles(
+          (response.data?.data ?? []).map(
+            (role: { value: string; label: string }) => ({
+              value: role.value,
+              label: role.label,
+            }),
+          ),
         );
+      })
+      .catch(logError);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const loadUser = useCallback(async () => {
+    if (isNew) return;
+    setLoading(true);
+    try {
+      const response = await apiService.postMethod(
+        API_ENDPOINTS.GET_USER_DETAILS,
+        { user_code: id },
+      );
+      const user = response.data?.data ?? {};
+      setValues({
+        name: user.name ?? "",
+        email: user.email ?? "",
+        role: user.role_code ?? "",
+        is_active: Boolean(user.is_active),
+      });
+      setMeta({ org_name: user.org_name, created_at: user.created_at });
+    } catch (error) {
+      logError(error);
+      toast.error("Could not load this user");
+    } finally {
+      setLoading(false);
     }
+  }, [id, isNew]);
 
-    return (
-        <Box sx={{ margin: '0 auto' }}>
+  useEffect(() => {
+    void loadUser();
+  }, [loadUser]);
 
-            {/* Header */}
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
-                <Stack direction="row" spacing={1}>
-                    <IconButton onClick={() => navigate("/users")}>
-                        <ArrowBackIcon />
-                    </IconButton>
-                    <Box>
+  const setField = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
+    setValues((previous) => ({ ...previous, [key]: value }));
 
-                        <Typography variant="h4" fontWeight={700}>
-                            {mode === 'create' ? 'Create New User' : userData?.name || 'User Details'}
-                        </Typography>
-                        <Typography variant="body1" color="text.secondary">
-                            {mode === 'create'
-                                ? 'Add a new user to your organization'
-                                : mode === 'edit'
-                                    ? 'Edit user information and permissions'
-                                    : 'View user details and information'
-                            }
-                        </Typography>
+  const handleSubmit = async () => {
+    setSubmitAttempted(true);
+    if (Object.keys(errors).length > 0) return;
 
-                    </Box>
-                </Stack>
-            </Stack>
+    setSaving(true);
+    try {
+      if (mode === "create") {
+        const response = await apiService.postMethod(
+          API_ENDPOINTS.CREATE_USER,
+          {
+            name: values.name.trim(),
+            email: values.email.trim(),
+            role: values.role,
+            is_active: values.is_active,
+          },
+        );
+        if (response.data?.status === "error") {
+          toast.error(response.data.message || "Could not create the user");
+          return;
+        }
+        toast.success("User created. A welcome email is on its way.");
+        navigate("/users");
+        return;
+      }
 
-            {/* Status Messages */}
-            {
-                error && (
-                    <Alert severity="error" sx={{ mb: 3 }}>
-                        {error}
-                    </Alert>
-                )
-            }
+      const response = await apiService.putMethod(API_ENDPOINTS.UPDATE_USER, {
+        user_code: id,
+        name: values.name.trim(),
+        email: values.email.trim(),
+        role: values.role,
+        is_active: values.is_active,
+      });
+      if (response.data?.status === "error") {
+        toast.error(response.data.message || "Could not save the changes");
+        return;
+      }
+      toast.success("User updated");
+      setMode("view");
+      setSubmitAttempted(false);
+      setTouched({});
+      await loadUser();
+    } catch (error) {
+      logError(error);
+    } finally {
+      setSaving(false);
+    }
+  };
 
-            {
-                success && (
-                    <Alert severity="success" sx={{ mb: 3 }}>
-                        {success}
-                    </Alert>
-                )
-            }
+  const roleLabel =
+    roles.find((role) => role.value === values.role)?.label ?? "";
 
-            <Grid container spacing={3}>
-                {/* Left Column - Form/Details */}
-                <Grid size={{ xs: 12, md: 8 }}>
-                    <Paper
-                        elevation={0}
-                        sx={{
-                            p: 3,
-                            borderRadius: 3,
-                            border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                        }}
-                    >
-                        {mode === 'create' || mode === 'edit' ? (
-                            // Form for create/edit
-                            <form onSubmit={formik.handleSubmit}>
-                                <Stack spacing={3}>
-                                    <Grid container spacing={2}>
-                                        <Grid size={{ xs: 12, md: 6 }}>
-                                            <TextField
-                                                fullWidth
-                                                id="name"
-                                                name="name"
-                                                label="Full Name"
-                                                value={formik.values.name}
-                                                onChange={formik.handleChange}
-                                                onBlur={formik.handleBlur}
-                                                error={formik.touched.name && Boolean(formik.errors.name)}
-                                                helperText={formik.touched.name && formik.errors.name}
-                                                disabled={saving}
-                                                InputProps={{
-                                                    startAdornment: (
-                                                        <Person sx={{ mr: 1, color: 'text.secondary' }} />
-                                                    ),
-                                                }}
-                                            />
-                                        </Grid>
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <button
+          type="button"
+          className={styles.back}
+          onClick={() => navigate("/users")}
+          aria-label="Back to users"
+        >
+          <LuArrowLeft size={16} />
+        </button>
 
-                                        <Grid size={{ xs: 12, md: 6 }}>
-                                            <TextField
-                                                fullWidth
-                                                id="email"
-                                                name="email"
-                                                label="Email Address"
-                                                type="email"
-                                                value={formik.values.email}
-                                                onChange={formik.handleChange}
-                                                onBlur={formik.handleBlur}
-                                                error={formik.touched.email && Boolean(formik.errors.email)}
-                                                helperText={formik.touched.email && formik.errors.email}
-                                                disabled={saving || mode === 'edit'}
-                                                InputProps={{
-                                                    startAdornment: (
-                                                        <Email sx={{ mr: 1, color: 'text.secondary' }} />
-                                                    ),
-                                                }}
-                                            />
-                                        </Grid>
+        <div className={styles.headText}>
+          <h1 className={styles.title}>
+            {mode === "create" ? "Add user" : values.name || "User"}
+          </h1>
+          <p className={styles.subtitle}>
+            {mode === "create"
+              ? "A temporary password is generated and emailed to the new user."
+              : [roleLabel, meta.org_name].filter(Boolean).join(" · ") ||
+                "User details"}
+          </p>
+        </div>
 
+        {mode === "view" && (
+          <Button
+            variant="secondary"
+            label="Edit"
+            leftIcon={<LuPencil size={14} />}
+            onClick={() => setMode("edit")}
+            sx={{ fontSize: "12px", padding: "9px 14px" }}
+          />
+        )}
+      </header>
 
-                                    </Grid>
+      {mode === "edit" && (
+        <div className={styles.notice}>
+          <LuCircleAlert size={15} className={styles.noticeIcon} />
+          <span>
+            Changing the email address also changes how this person signs in.
+            You cannot deactivate your own account or change your own role.
+          </span>
+        </div>
+      )}
 
-                                    <Grid container spacing={2}>
+      {!isNew && (
+        <div className={styles.identity}>
+          <span
+            className={styles.avatar}
+            style={{ background: avatarColor(values.name || "?") }}
+            aria-hidden
+          >
+            {initials(values.name || "?")}
+          </span>
+          <div>
+            <p className={styles.identityName}>{values.name || "—"}</p>
+            <p className={styles.identityMeta}>
+              {values.email || "—"}
+              {meta.created_at && ` · added ${meta.created_at}`}
+            </p>
+          </div>
+          <span
+            className={`${styles.statusTag} ${
+              values.is_active ? styles.statusOn : styles.statusOff
+            }`}
+          >
+            <span className={styles.statusDot} aria-hidden />
+            {values.is_active ? "Active" : "Inactive"}
+          </span>
+        </div>
+      )}
 
+      <div className={styles.sections}>
+        <FormSection
+          title="Identity"
+          description="How this person is shown across timesheets and reports."
+          icon={LuIdCard}
+        >
+          <TextField
+            label="Full name"
+            value={values.name}
+            onChange={(value) => setField("name", value)}
+            onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+            placeholder="e.g. Priya Sharma"
+            error={showError("name")}
+            required
+            readOnly={readOnly}
+            disabled={loading || saving}
+            maxLength={50}
+          />
+          <TextField
+            label="Work email"
+            type="email"
+            value={values.email}
+            onChange={(value) => setField("email", value)}
+            onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+            placeholder={`name${EMAIL_DOMAIN}`}
+            error={showError("email")}
+            hint={`Must end in ${EMAIL_DOMAIN}. The login invite goes here.`}
+            required
+            readOnly={readOnly}
+            disabled={loading || saving}
+          />
+        </FormSection>
 
+        <FormSection
+          title="Access"
+          description="The role decides what this user can see and approve."
+          icon={LuShieldCheck}
+        >
+          <Select
+            label="Role"
+            value={values.role}
+            onChange={(value) => {
+              setField("role", value);
+              // The dropdown commits on click, so there is no blur to wait for.
+              setTouched((t) => ({ ...t, role: true }));
+            }}
+            options={roles}
+            placeholder={roles.length ? "Select a role" : "Loading roles…"}
+            error={showError("role")}
+            required
+            readOnly={readOnly}
+            disabled={loading || saving || roles.length === 0}
+          />
+          <Toggle
+            label="Account status"
+            checked={values.is_active}
+            onChange={(value) => setField("is_active", value)}
+            hint="Inactive users keep their history but cannot sign in."
+            readOnly={readOnly}
+            disabled={loading || saving}
+          />
+        </FormSection>
+      </div>
 
-                                        <Grid size={{ xs: 12, md: 6 }}>
-                                            <FormControl
-                                                fullWidth
-                                                error={formik.touched.role && Boolean(formik.errors.role)}
-                                            >
-                                                <InputLabel>Role</InputLabel>
-                                                <Select
-                                                    id="role"
-                                                    name="role"
-                                                    value={formik.values.role}
-                                                    onChange={formik.handleChange}
-                                                    onBlur={formik.handleBlur}
-                                                    disabled={saving}
-                                                    label="Role"
-                                                // startAdornment={
-                                                //     roles.find(r => r.value === formik.values.role)?.icon
-                                                // }
-                                                >
-                                                    {roles && roles.map((role: any) => (
-                                                        <MenuItem key={role.value} value={role.value}>
-                                                            <Stack direction="row" alignItems="center" spacing={1}>
-                                                                {/* {role.icon} */}
-                                                                <Typography>{role.label}</Typography>
-                                                            </Stack>
-                                                        </MenuItem>
-                                                    ))}
-                                                </Select>
-                                                {formik.touched.role && formik.errors.role && (
-                                                    <FormHelperText>{formik.errors.role}</FormHelperText>
-                                                )}
-                                            </FormControl>
-                                        </Grid>
-                                    </Grid>
+      {!readOnly && (
+        <footer className={styles.actions}>
+          {mode === "create" && (
+            <span className={styles.actionsHint}>
+              <LuMail size={13} />
+              The welcome email includes a temporary password.
+            </span>
+          )}
+          <div className={styles.actionsButtons}>
+            <Button
+              variant="tertiary"
+              label="Cancel"
+              onClick={() => {
+                if (mode === "create") {
+                  navigate("/users");
+                  return;
+                }
+                // Discard edits by reloading the saved record.
+                setMode("view");
+                setSubmitAttempted(false);
+                setTouched({});
+                void loadUser();
+              }}
+              disabled={saving}
+              sx={{ fontSize: "13px", padding: "10px 16px" }}
+            />
+            <Button
+              variant="primary"
+              label={
+                saving
+                  ? mode === "create"
+                    ? "Creating…"
+                    : "Saving…"
+                  : mode === "create"
+                    ? "Create user"
+                    : "Save changes"
+              }
+              leftIcon={
+                mode === "create" ? <LuUser size={14} /> : <LuSave size={14} />
+              }
+              onClick={handleSubmit}
+              disabled={saving || loading}
+              sx={{ fontSize: "13px", padding: "10px 18px" }}
+            />
+          </div>
+        </footer>
+      )}
+    </div>
+  );
+};
 
-                                    {/* <FormControlLabel
-                                        control={
-                                            <CustomSwitch
-                                                checked={formik.values.is_active}
-                                                onChange={()=>formik.handleChange}
-                                            />
-                                        }
-                                        label={
-                                                <Typography>
-                                                    {formik.values.is_active ? 'Active User' : 'Inactive User'}
-                                                </Typography>
-                                        }
-                                        sx={{ mt: 1 }}
-                                    /> */}
-                                    <CustomSwitch
-                                        checked={formik.values.is_active}
-                                        // onChange={() => formik.handleChange}
-                                        onChange={(v) => {
-                                            formik.setFieldValue('is_active', v.target.checked)
-                                        }}
-                                    />
-
-                                    <Typography variant="caption" color="text.secondary">
-                                        {formik.values.is_active
-                                            ? 'User can log in and access the system'
-                                            : 'User account is disabled and cannot log in'
-                                        }
-                                    </Typography>
-                                </Stack>
-                            </form>
-                        ) : (
-                            // View mode - Display details
-                            <Stack spacing={3}>
-                                <Stack direction="row" spacing={3} alignItems="center">
-                                    <Avatar
-                                        sx={{
-                                            width: 80,
-                                            height: 80,
-                                            bgcolor: alpha(theme.palette.primary.main, 0.1),
-                                            color: theme.palette.primary.main,
-                                            fontSize: '2rem',
-                                            fontWeight: 700,
-                                        }}
-                                    >
-                                        {userData?.name?.charAt(0)}
-                                    </Avatar>
-                                    <Box>
-                                        <Typography variant="h5" fontWeight={600}>
-                                            {userData?.name}
-                                        </Typography>
-                                        <Chip
-                                            label={userData?.role}
-                                            color={getRoleColor(userData?.role)}
-                                            sx={{ mt: 1 }}
-                                        />
-                                    </Box>
-                                </Stack>
-
-                                <Divider />
-
-                                <Stack spacing={2}>
-                                    <Stack direction="row" alignItems="center" spacing={2}>
-                                        <Email sx={{ color: 'text.secondary' }} />
-                                        <Box>
-                                            <Typography variant="body2" color="text.secondary">
-                                                Email
-                                            </Typography>
-                                            <Typography variant="body1">
-                                                {userData?.email}
-                                            </Typography>
-                                        </Box>
-                                    </Stack>
-
-                                    <Stack direction="row" alignItems="center" spacing={2}>
-                                        <Business sx={{ color: 'text.secondary' }} />
-                                        <Box>
-                                            <Typography variant="body2" color="text.secondary">
-                                                Organization
-                                            </Typography>
-                                            <Typography variant="body1">
-                                                {userData?.org_name}
-                                            </Typography>
-                                        </Box>
-                                    </Stack>
-
-                                    <Stack direction="row" alignItems="center" spacing={2}>
-                                        {userData?.is_active ? (
-                                            <CheckCircle sx={{ color: 'success.main' }} />
-                                        ) : (
-                                            <CancelIcon sx={{ color: 'error.main' }} />
-                                        )}
-                                        <Box>
-                                            <Typography variant="body2" color="text.secondary">
-                                                Status
-                                            </Typography>
-                                            <Typography
-                                                variant="body1"
-                                                sx={{
-                                                    color: userData?.is_active ? 'success.main' : 'error.main',
-                                                    fontWeight: 500,
-                                                }}
-                                            >
-                                                {userData?.is_active ? 'Active' : 'Inactive'}
-                                            </Typography>
-                                        </Box>
-                                    </Stack>
-
-                                    <Stack direction="row" alignItems="center" spacing={2}>
-                                        <History sx={{ color: 'text.secondary' }} />
-                                        <Box>
-                                            <Typography variant="body2" color="text.secondary">
-                                                User ID
-                                            </Typography>
-                                            <Typography variant="body1" sx={{ fontFamily: 'monospace' }}>
-                                                {userData?.code}
-                                            </Typography>
-                                        </Box>
-                                    </Stack>
-                                </Stack>
-                            </Stack>
-                        )}
-                    </Paper>
-
-                    {/* Additional Information for View Mode */}
-                    {mode === 'view' && userData && (
-                        <Paper
-                            elevation={0}
-                            sx={{
-                                p: 3,
-                                mt: 3,
-                                borderRadius: 3,
-                                border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                            }}
-                        >
-                            <Typography variant="h6" fontWeight={600} gutterBottom>
-                                Activity Timeline
-                            </Typography>
-                            <Stack spacing={2}>
-                                <Box>
-                                    <Typography variant="body2" color="text.secondary">
-                                        Created On
-                                    </Typography>
-                                    <Typography variant="body1">
-                                        {userData.created_at}
-                                    </Typography>
-                                </Box>
-
-                                <Box>
-                                    <Typography variant="body2" color="text.secondary">
-                                        Last Updated
-                                    </Typography>
-                                    <Typography variant="body1">
-                                        {userData.updated_at}
-                                    </Typography>
-                                </Box>
-                            </Stack>
-                        </Paper>
-                    )}
-                </Grid>
-
-                {/* Right Column - Actions & Info */}
-                <Grid size={{ xs: 12, md: 4 }}>
-                    <Paper
-                        elevation={0}
-                        sx={{
-                            p: 3,
-                            borderRadius: 3,
-                            border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                        }}
-                    >
-                        <Typography variant="h6" fontWeight={600} gutterBottom>
-                            Actions
-                        </Typography>
-                        <Stack spacing={1}>
-                            {mode === 'view' && (
-                                <>
-                                    <Button
-                                        variant="primary"
-                                        fullWidth
-                                        onClick={handleEditToggle}
-                                    >
-                                        Edit
-                                    </Button>
-
-                                    <Button
-                                        variant="secondary"
-                                        fullWidth
-                                        onClick={fetchUserData}
-                                    >
-                                        Refresh
-                                    </Button>
-
-                                    <Button
-                                        variant="secondary"
-                                        fullWidth
-                                        onClick={handleDelete}
-                                        sx={{ color: 'error.main', borderColor: 'error.main' }}
-                                    >
-                                        Delete
-                                    </Button>
-                                </>
-                            )}
-
-                            {mode === 'edit' && (
-                                <>
-                                    <Button
-                                        variant="primary"
-                                        fullWidth
-                                        onClick={() => formik.handleSubmit}
-                                        disabled={saving || !formik.isValid}
-                                    >
-                                        {saving ? 'Saving...' : 'Save Changes'}
-                                    </Button>
-
-                                    <Button
-                                        variant="secondary"
-                                        fullWidth
-                                        onClick={handleEditToggle}
-                                        disabled={saving}
-                                    >
-                                        Cancel
-                                    </Button>
-                                </>
-                            )}
-
-                            {mode === 'create' && (
-                                <Button
-                                    variant="primary"
-                                    fullWidth
-                                    // onClick={formik.handleSubmit}
-                                    onClick={() => formik.handleSubmit()}
-                                    disabled={saving || !formik.isValid}
-                                >
-                                    {saving ? 'Creating...' : 'Create User'}
-                                </Button>
-                            )}
-                        </Stack>
-                    </Paper>
-
-
-                    {/* Quick Stats for View Mode */}
-                    {mode === 'view' && (
-                        <Paper
-                            elevation={0}
-                            sx={{
-                                p: 3,
-                                mt: 3,
-                                borderRadius: 3,
-                                border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                            }}
-                        >
-                            <Typography variant="h6" fontWeight={600} gutterBottom>
-                                Quick Stats
-                            </Typography>
-                            <Stack spacing={2}>
-                                <Box>
-                                    <Typography variant="body2" color="text.secondary">
-                                        Last Activity
-                                    </Typography>
-                                    <Typography variant="body1">
-                                        {formatDate(userData?.updated_at)}
-                                    </Typography>
-                                </Box>
-                            </Stack>
-                        </Paper>
-                    )}
-                </Grid>
-            </Grid>
-        </Box >
-    );
+const logError = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    console.error("User form error:", error.response?.data ?? error.message);
+  } else {
+    console.error("Unexpected user form error:", error);
+  }
 };
 
 export default UserForm;
