@@ -844,13 +844,11 @@ export default function Timesheet({
 			document.removeEventListener("mousedown", onDown);
 			document.removeEventListener("keydown", onKey);
 		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [popupCell, popupComment, drafts]);
 
 	/* ===== API: fetch timesheet ===== */
 	useEffect(() => {
 		fetchTimesheet("");
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [
 		periodStart,
 		freq,
@@ -1090,6 +1088,7 @@ export default function Timesheet({
 			fetchTimesheet("");
 		}
 		catch (err: unknown) {
+			console.log(err);
 		} finally {
 
 			setPageLoading(false);
