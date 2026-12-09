@@ -1,81 +1,156 @@
-/* Bar */
-.tabsBar {
+.page {
     display: flex;
-    border-bottom: 1px solid #D9D9D9;
-    margin-bottom: 18px;
-    width: 100%;
+    flex-direction: column;
 }
 
-/* Tab button */
-.tab {
+/* src/styles/globals.css carries a global box-sizing reset but is never
+   imported, and importing it now would restyle every input and button in the
+   app. Scoping the reset to this subtree keeps explicit heights and widths
+   behaving as written without touching other pages. */
+.page,
+.page *,
+.page *::before,
+.page *::after {
+    box-sizing: border-box;
+}
+
+/* ---------- hero ---------- */
+.hero {
     position: relative;
-    display: inline-flex;
-    align-items: center;
-    padding: 10px 16px 6px;
-    background: none;
-    border: 0;
-    cursor: pointer;
-    white-space: nowrap;
-    color: #606060;
-    font-weight: 200;
-    outline: none;
-    font-size: 13px;
-    margin-top: 10px;
-    letter-spacing: 0.5px;
+    overflow: hidden;
+    padding: 24px 26px 56px;
+    margin-bottom: -34px;
+    border-radius: var(--ui-radius-lg);
+    background:
+        radial-gradient(120% 140% at 88% -20%, rgba(6, 182, 164, 0.42) 0%, rgba(6, 182, 164, 0) 55%),
+        radial-gradient(90% 120% at 10% 120%, rgba(124, 92, 255, 0.38) 0%, rgba(124, 92, 255, 0) 60%),
+        linear-gradient(118deg, var(--ui-navy-900) 0%, var(--ui-navy-800) 52%, var(--ui-navy-700) 100%);
+    box-shadow: var(--ui-shadow-navy);
 }
 
-/* hover = slightly darker */
-.tab:hover {
-    color: #374151;
-}
-
-/* gray-700 */
-
-/* active = bold + darker */
-.active {
-    color: #202224;
-    font-weight: 700;
-}
-
-/* UNDERLINE — left-aligned short ink bar under ACTIVE tab only */
-.tab::after {
+/* Fine grid texture so the band is not a flat slab of colour */
+.hero::after {
     content: "";
     position: absolute;
-    left: 0;
-    bottom: -1px;
-    height: 3px;
-    width: 0;
-    background: #2563eb;
-    border-radius: 2px;
-    transition: width 180ms ease;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 30px 30px;
+    mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85), transparent 72%);
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85), transparent 72%);
+    pointer-events: none;
 }
 
-/* Show a short underline under the active label */
-.active::after {
-    /* 70% of the label width looks like your screenshot; adjust if needed */
-    width: 100%;
+.heroInner {
+    position: relative;
+    z-index: 1;
 }
 
-/* Accessibility */
-.tab:focus {
-    outline: none;
+.eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 9px;
+    padding: 4px 11px 4px 8px;
+    border-radius: var(--ui-pill);
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.86);
+}
+
+.title {
+    margin: 0;
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+    line-height: 1.15;
+    color: #fff;
+}
+
+.subtitle {
+    margin: 7px 0 0;
+    max-width: 58ch;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ui-on-navy-dim);
+}
+
+/* ---------- tabs ---------- */
+.tabs {
+    position: relative;
+    z-index: 2;
+    display: inline-flex;
+    gap: 4px;
+    margin: 0 0 20px 26px;
+    padding: 5px;
+    border-radius: var(--ui-pill);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    box-shadow: var(--ui-shadow);
+}
+
+.tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 18px;
+    border: 0;
+    border-radius: var(--ui-pill) !important;
+    background: none;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--ui-ink-2);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 160ms var(--ui-ease), background 160ms var(--ui-ease);
+}
+
+.tab:hover:not(.active) {
+    color: var(--ui-navy-800);
+    background: var(--ui-navy-050);
+}
+
+.active {
+    color: #fff;
+    background: linear-gradient(135deg, var(--ui-navy-800), var(--ui-navy-600));
+    box-shadow: var(--ui-shadow-accent);
 }
 
 .tab:focus-visible {
-    outline: 2px solid #bfdbfe;
+    outline: 2px solid var(--ui-navy-600);
     outline-offset: 2px;
 }
 
-/* Optional: smaller gaps on small screens */
-@media (max-width: 640px) {
-    .tabsBar {
-        gap: 20px;
+.content {
+    min-width: 0;
+}
+
+@media (max-width: 720px) {
+    .hero {
+        padding: 20px 18px 52px;
+    }
+
+    .title {
+        font-size: 22px;
+    }
+
+    .tabs {
+        margin-left: 14px;
+        margin-right: 14px;
+        display: flex;
+        overflow-x: auto;
     }
 }
 
-/* Respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
-    .tab::after {
+    .tab {
         transition: none;
     }
 }

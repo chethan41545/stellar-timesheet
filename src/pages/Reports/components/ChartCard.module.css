@@ -1,0 +1,150 @@
+.card {
+    display: flex;
+    flex-direction: column;
+    /* No height: 100% here. Against an auto-height grid item the percentage is
+       indeterminate, which left the body with nothing to resolve against and
+       collapsed every chart to zero height. The card sizes to its content. */
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-lg);
+    box-shadow: var(--ui-shadow-sm);
+    overflow: hidden;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--ui-line);
+}
+
+.icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--ui-navy-050);
+    color: var(--ui-navy-800);
+}
+
+.titles {
+    min-width: 0;
+}
+
+.title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.1px;
+    color: var(--ui-ink);
+    line-height: 1.3;
+}
+
+.subtitle {
+    margin: 3px 0 0;
+    font-size: 11px;
+    color: var(--ui-ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.spacer {
+    flex: 1;
+}
+
+/* Definite pixel height from the height prop, so Recharts'
+   ResponsiveContainer height="100%" has something real to measure.
+   flex: 1 used to sit here, and its flex-basis: 0% overrode that height. */
+.body {
+    box-sizing: border-box;
+    padding: 16px 12px 12px;
+    flex: none;
+}
+
+/* Used when the series is taller than the card: the chart keeps a readable
+   bar thickness and the body scrolls instead of squashing. */
+.scrollArea {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.scrollArea::-webkit-scrollbar {
+    width: 8px;
+}
+
+.scrollArea::-webkit-scrollbar-thumb {
+    background: var(--ui-line-strong);
+    border-radius: 8px;
+}
+
+/* ---------- empty / loading ---------- */
+.empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    margin: 4px 6px 6px;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: var(--ui-radius);
+    background: linear-gradient(180deg, var(--ui-navy-050), var(--ui-surface));
+}
+
+.emptyInner {
+    text-align: center;
+    padding: 20px;
+}
+
+.emptyIcon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    margin: 0 auto 12px;
+    border-radius: 14px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    color: var(--ui-ink-3);
+    box-shadow: var(--ui-shadow-xs);
+}
+
+.emptyTitle {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ui-ink-2);
+}
+
+.emptyHint {
+    margin: 5px 0 0;
+    font-size: 11.5px;
+    color: var(--ui-ink-3);
+}
+
+.skeleton {
+    height: 100%;
+    margin: 4px 6px 6px;
+    border-radius: var(--ui-radius);
+    background: linear-gradient(90deg, var(--ui-canvas) 25%, #eef1f7 50%, var(--ui-canvas) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s infinite;
+}
+
+@keyframes shimmer {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton {
+        animation: none;
+    }
+}

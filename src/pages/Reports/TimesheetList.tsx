@@ -1,661 +1,529 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import apiService from '../../services/apiService';
-import { API_ENDPOINTS } from '../../constants/apiUrls';
-import axios from 'axios';
-import CustomTable from '../../shared/CustomTable/CustomTable';
-import { Box, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton, Skeleton, TextField, Tooltip, Typography } from '@mui/material';
-import DownloadIcon from '@mui/icons-material/Download';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LuDownload, LuExternalLink } from "react-icons/lu";
+import axios from "axios";
+import { toast } from "react-toastify";
 
-import SearchField from '../../shared/SearchField/SearchField';
-import { useDebouncedValue } from '../../utils/commonUtils';
-// import { useNavigate } from 'react-router-dom';
-import MultiSelect from '../../shared/MultiSelect/MultiSelectWithoutController';
-import { useFormik } from 'formik';
-import * as yup from 'yup';
-import { formatDate, getCurrentWeekDates } from '../../utils/dateUtils';
-import Button from '../../shared/Button/Button';
-import { getStatusColor } from '../../constants/constants';
-import { toast } from 'react-toastify';
-// import CustomDateRange from '../../shared/CustomDateRange/CustomDateRange';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-// import { enGB } from 'date-fns/locale/en-GB';
+import apiService from "../../services/apiService";
+import { API_ENDPOINTS } from "../../constants/apiUrls";
+import Button from "../../shared/Button/Button";
+import { formatDate, getCurrentWeekDates } from "../../utils/dateUtils";
+import ReportFilterBar from "./filters/ReportFilters";
+import { useFilters } from "../../shared/ui/useFilters";
+import { validateReportFilters } from "./filters/validateReportFilters";
+import type { ReportFilters } from "./filters/types";
+import DataTable, { type Column, type Sort } from "../../shared/ui/DataTable/DataTable";
+import StatusPill from "../../shared/ui/StatusPill/StatusPill";
+import { avatarColor, initials } from "../../shared/ui/avatar";
+import { useLookupOptions } from "./useLookupOptions";
+import Modal from "../../shared/ui/Modal/Modal";
+import styles from "./TimesheetList.module.css";
 
-interface TimesheetResponse {
-    timesheet: any;
-    meta: any;
-}
+type TimesheetRow = {
+  timesheet_code: string;
+  user_name: string;
+  user_email: string | null;
+  timesheet_status: string;
+  week_start: string;
+  week_end: string;
+  total_hours: number;
+  entry_count: number;
+  projects: string[];
+  updated_at: string | null;
+};
 
-const TimesheetList: React.FC = () => {
-    const [data, setData] = useState<TimesheetResponse>();
-    const [rejecting, setRejecting] = useState(false);
-    const [showRejectModal, setShowRejectModal] = useState(false);
-    const [rejectReason, setRejectReason] = useState('');
+const BULK_ELIGIBLE = new Set([
+  "Pending Approval",
+  "Partially Approved",
+  "Partially Rejected",
+]);
 
-    const lookUpData = JSON.parse(
-        localStorage.getItem("lookup") || "{}"
-    );
+/** Reference for the per-row hours meter: a full-time week. */
+const FULL_WEEK_HOURS = 40;
 
-    const timesheetStatus = lookUpData?.timesheet_status ?? [];
-    const projectsLk = lookUpData?.projects ?? [];
+const TimesheetList = () => {
+  const { projects: projectOptions, statuses: statusOptions } =
+    useLookupOptions();
 
-    const getInitialTimesheetStatus = () => {
-        const saved = localStorage.getItem("selected_timesheet_status");
+  const [rows, setRows] = useState<TimesheetRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [sort, setSort] = useState<Sort>({
+    by: "timesheet_status",
+    direction: "asc",
+  });
 
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    return parsed;
-                }
-            } catch {
-                // ignore invalid storage
-            }
-        }
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
-        // fallback → select all
-        return timesheetStatus.map((s: any) => s.value);
-    };
-
-    const getInitialProjects = () => {
-        const saved = localStorage.getItem("selected_projects");
-
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    return parsed;
-                }
-            } catch {
-                // ignore invalid storage
-            }
-        }
-        return [];
-    };
-
-    const [selectedTimesheetStatus, setSelectedTimesheetStatus] =
-        React.useState<string[]>(getInitialTimesheetStatus);
-
-    const [selectedProjects, setSelectedProjects] =
-        React.useState<string[]>(getInitialProjects);
-
-    const validationSchema = yup.object({
-        start_date: yup.date().nullable().required('Start date is required'),
-        end_date: yup
-            .date()
-            .nullable()
-            .min(yup.ref('start_date'), 'End date must be after start date'),
-    });
-
+  const defaults = useMemo<ReportFilters>(() => {
     const { monday, sunday } = getCurrentWeekDates();
-
-    // Get initial dates from localStorage or use current week dates
-    const getInitialDates = () => {
-        const savedStart = localStorage.getItem("filter_start_date");
-        const savedEnd = localStorage.getItem("filter_end_date");
-
-        return {
-            start_date: savedStart ? new Date(savedStart) : monday,
-            end_date: savedEnd ? new Date(savedEnd) : sunday,
-        };
+    return {
+      search: "",
+      statuses: statusOptions.map((option) => option.value),
+      projects: projectOptions.map((option) => option.value),
+      users: [],
+      startDate: monday,
+      endDate: sunday,
     };
+  }, [statusOptions, projectOptions]);
 
-    const initialDates = getInitialDates();
+  const filters = useFilters("reports:timesheet", defaults, validateReportFilters);
+  const { applied, hydrate } = filters;
 
-    const formik = useFormik<any>({
-        initialValues: {
-            start_date: initialDates.start_date,
-            end_date: initialDates.end_date,
-        },
-        validationSchema,
-        onSubmit: async () => {
-            fetchData();
-        },
+  useEffect(() => {
+    hydrate({
+      statuses: statusOptions.map((option) => option.value),
+      projects: projectOptions.map((option) => option.value),
     });
+  }, [statusOptions, projectOptions, hydrate]);
 
-    const [page, setPage] = useState(1);
-    const [size, setSize] = useState(10);
-    const [search, setSearch] = useState<any>('');
+  const buildPayload = useCallback(
+    (active: ReportFilters, pageNumber: number, size: number) => ({
+      page: pageNumber,
+      per_page: size,
+      sort_by: sort.by,
+      sort_direction: sort.direction,
+      search: active.search.trim(),
+      timesheet_status: active.statuses,
+      projects: active.projects,
+      start_date: active.startDate
+        ? formatDate(active.startDate, "YYYY-MM-DD")
+        : null,
+      end_date: active.endDate ? formatDate(active.endDate, "YYYY-MM-DD") : null,
+    }),
+    [sort],
+  );
 
-    const debouncedSearch = useDebouncedValue(search, 350);
-
-    const [sortBy, setSortBy] = useState('timesheet_status');
-    const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-
-    const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-
-    const handleSortChange = (sb: any, sd: 'asc' | 'desc') => {
-        setSortBy(sb);
-        setSortDirection(sd);
-    };
-
-    const handlePageChange = (newPage: number, newPageSize: number) => {
-        setPage(newPage);
-        setSize(newPageSize);
-    };
-
-    const [loading, setLoading] = useState(true);
-    const [tableLoading, setTableLoading] = useState(true);
-
-    const allIdsOnPage = useMemo(
-        () =>
-            (data?.timesheet ?? [])
-                .map((r: any) =>
-                    r.timesheet_status === 'Pending Approval' ? String(r.timesheet_code) : null
-                )
-                .filter(
-                    (timesheet_code: any): timesheet_code is string =>
-                        timesheet_code !== null
-                ),
-        [data]
-    );
-
-    const isSelected = (row: any) => selectedIds.has(`${row.timesheet_code}`);
-
-    const toggleOne = (row: any) => {
-        const key = `${row.timesheet_code}`;
-        setSelectedIds(prev => {
-            const copy = new Set(prev);
-            if (copy.has(key)) copy.delete(key);
-            else copy.add(key);
-            return copy;
-        });
-    };
-
-    const toggleAllOnPage = () => {
-        setSelectedIds(prev => {
-            const copy = new Set(prev);
-            if (allSelectedOnPage) {
-                allIdsOnPage.forEach((code: string) => copy.delete(code));
-            } else {
-                allIdsOnPage.forEach((code: string) => {
-                    copy.add(code)
-                });
-            }
-            return copy;
-        });
-    };
-
-    const allSelectedOnPage = allIdsOnPage.length > 0 && allIdsOnPage.every((id: string) => selectedIds.has(id));
-    const someSelectedOnPage = allIdsOnPage.some((id: string) => selectedIds.has(id));
-
-    const columns = [
-        {
-            id: 'select',
-            label: (
-                <>
-                    {
-                        selectedProjects.length === 1 && (
-                            <Checkbox
-                                size="small"
-                                indeterminate={someSelectedOnPage && !allSelectedOnPage}
-                                checked={allSelectedOnPage}
-                                onChange={toggleAllOnPage}
-                                inputProps={{ 'aria-label': 'Select all on page' }}
-                                sx={{
-                                    p: 0,
-                                    color: '#007bff !important',
-                                }}
-                            />
-                        )}
-                </>
-            ),
-            width: '20px',
-            sortable: false,
-            format: (_: any, row: any) => (
-                <>
-                    {
-                        selectedProjects.length === 1 && (
-                            <Checkbox
-                                size="small"
-                                checked={isSelected(row)}
-                                onChange={() => toggleOne(row)}
-                                inputProps={{ 'aria-label': `Select ${row.timesheet_code}` }}
-                                sx={{
-                                    p: 0,
-                                    color: '#007bff !important',
-                                    '&.Mui-disabled': {
-                                        color: '#ccc !important', // greyed out
-                                    }
-                                }}
-                                disabled={(row.timesheet_status === "Pending Approval" || row.timesheet_status === "Partially Approved" || row.timesheet_status === "Partially Rejected") ? false : true}
-                            />
-                        )
-                    }
-                </>
-            ),
-        },
-        {
-            id: 'user_name',
-            label: 'User',
-            width: '120px',
-            sortable: true,
-            format: (value: string, row: any) => {
-                return (
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                        <Typography
-                            variant="body2"
-                            component={'a'}
-                            href={`/timesheets/${row.timesheet_code}`}
-                            fontSize="12px"
-                            role="button"
-                            tabIndex={0}
-                            sx={{
-                                cursor: 'pointer',
-                                '&:hover': { textDecoration: 'underline', color: 'primary.main' },
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                            }}
-                        >
-                            {value}
-                        </Typography>
-                    </Box>
-                );
-            },
-        },
-        {
-            id: 'timesheet_status',
-            label: 'Status',
-            width: '120px',
-            sortable: true,
-            format: (value: string) => {
-                return (
-                    <span
-                        style={{
-                            background: 'transparent',
-                            fontWeight: 500,
-                            borderRadius: '999px',
-                            color: getStatusColor(value),
-                        }}
-                    >
-                        {value}
-                    </span>
-                );
-            }
-        },
-        {
-            id: 'week_start',
-            label: 'Start',
-            width: '120px',
-            sortable: true
-        },
-        {
-            id: 'week_end',
-            label: 'End',
-            width: '120px',
-            sortable: true
-        },
-        {
-            id: 'total_hours',
-            label: 'Total Hours',
-            width: '120px',
-            sortable: true
-        },
-    ]
-
-    useEffect(() => {
-        fetchData()
-    }, [
-        page,
-        size,
-        sortBy,
-        sortDirection,
-        debouncedSearch,
-        selectedTimesheetStatus,
-        selectedProjects
-    ])
-
-    const fetchData = async () => {
-        setTableLoading(true);
-
-        const payload = {
-            'page': page,
-            'per_page': size,
-            'sort_by': sortBy,
-            'sort_direction': sortDirection,
-            'search': debouncedSearch,
-            "timesheet_status": selectedTimesheetStatus,
-            "projects": selectedProjects,
-            "start_date": formik.values.start_date ? formatDate(formik.values.start_date, 'YYYY-MM-DD') : null,
-            "end_date": formik.values.end_date ? formatDate(formik.values.end_date, 'YYYY-MM-DD') : null
-        }
-
-        try {
-            const response = await apiService.postMethod(API_ENDPOINTS.ALL_CANDIDATE_TIMESHEET_SEARCH, payload);
-            setData(response.data.data);
-        } catch (err: unknown) {
-            if (axios.isAxiosError(err)) {
-                console.error('API Error:', err.response?.data?.message || err.message);
-            } else {
-                console.error('Unexpected Error:', err);
-            }
-        } finally {
-            setLoading(false);
-            setTableLoading(false);
-        }
-    };
-
-    const handleBulkApprove = async (status: string) => {
-        setLoading(true);
-        const count = selectedIds.size;
-        if (!count) return;
-
-        const payload = {
-            timesheet_codes: Array.from(selectedIds),
-            action: status,
-            project_code: selectedProjects[0],
-            comment: rejectReason
-        }
-
-        try {
-            const response = await apiService.postMethod(API_ENDPOINTS.TIMESHEET_BULK_REVIEW, payload);
-            setSelectedIds(new Set());
-            setRejecting(false);
-            setShowRejectModal(false);
-            setRejectReason('');
-            
-            if (response.data.status === "success") {
-                toast.success(response.data.message);
-            }
-
-            fetchData();
-        } catch (err: unknown) {
-            if (axios.isAxiosError(err)) {
-                console.error('API Error:', err.response?.data?.message || err.message);
-            } else {
-                console.error('Unexpected Error:', err);
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleDownload = async () => {
-        const payload = {
-            'page': page,
-            'per_page': size,
-            'sort_by': sortBy,
-            'sort_direction': sortDirection,
-            'search': debouncedSearch,
-            "timesheet_status": selectedTimesheetStatus,
-            "projects": selectedProjects,
-            "start_date": formik.values.start_date ? formatDate(formik.values.start_date, 'YYYY-MM-DD') : null,
-            "end_date": formik.values.end_date ? formatDate(formik.values.end_date, 'YYYY-MM-DD') : null
-        }
-
-        try {
-            const response = await apiService.postMethod(API_ENDPOINTS.DOWNLOAD_TIMESHEET, payload);
-
-            // Assuming your backend returns { data: "<base64_string>", filename: "timesheets.xlsx" }
-            const base64String = response.data.data;
-            const filename = response.data.filename || "timesheets.xlsx";
-
-            // Convert Base64 to Blob
-            const byteCharacters = atob(base64String); // decode base64
-            const byteNumbers = new Array(byteCharacters.length);
-            for (let i = 0; i < byteCharacters.length; i++) {
-                byteNumbers[i] = byteCharacters.charCodeAt(i);
-            }
-            const byteArray = new Uint8Array(byteNumbers);
-            const blob = new Blob([byteArray], {
-                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            });
-
-            // Create a link and trigger download
-            const link = document.createElement("a");
-            link.href = window.URL.createObjectURL(blob);
-            link.download = filename;
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-        } catch (err: unknown) {
-            if (axios.isAxiosError(err)) {
-                console.error('API Error:', err.response?.data?.message || err.message);
-            } else {
-                console.error('Unexpected Error:', err);
-            }
-        }
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await apiService.postMethod(
+        API_ENDPOINTS.ALL_CANDIDATE_TIMESHEET_SEARCH,
+        buildPayload(applied, page, pageSize),
+      );
+      const payload = response.data?.data ?? {};
+      setRows(payload.timesheet ?? []);
+      setTotal(payload.meta?.total ?? 0);
+    } catch (error) {
+      logError(error);
+      setRows([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
     }
+  }, [applied, page, pageSize, buildPayload]);
 
-    const handleSubmit = () => {
-        formik.handleSubmit();
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  // A new filter set invalidates the page position and any row selection.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
     }
+    setPage(1);
+    setSelected(new Set());
+  }, [applied]);
 
-    return (
-        <>
-            {
-                loading ? (
-                    <>
-                        <Skeleton variant="rectangular" width="100%" height={40} sx={{ my: 1 }} />
-                        <Skeleton variant="rectangular" width="100%" height={400} />
-                    </>
-                ) : (
-                    <Grid container justifyContent={"space-between"}>
-                        <Grid size={{ xs: 12, md: 11 }}>
-                            <Grid container columnSpacing={2}>
-                                <Grid size={{ xs: 12, md: 2.5 }} sx={{ margin: "8px", marginLeft: 0 }}>
-                                    <SearchField
-                                        name="searchUser"
-                                        value={search}
-                                        onChange={(v) => {
-                                            setSearch(v);
-                                            setPage(1);
-                                        }}
-                                        placeholder="Search by Employee"
-                                    />
-                                </Grid>
+  const selectableKeys = useMemo(
+    () =>
+      rows
+        .filter((row) => BULK_ELIGIBLE.has(row.timesheet_status))
+        .map((row) => row.timesheet_code),
+    [rows],
+  );
 
-                                <Grid size={{ xs: 12, md: 2 }}>
-                                    {
-                                        timesheetStatus && (
-                                            <MultiSelect
-                                                label="Timesheet Status"
-                                                options={timesheetStatus}
-                                                value={selectedTimesheetStatus}
-                                                onChange={(values) => {
-                                                    setSelectedTimesheetStatus(values);
-                                                    localStorage.setItem(
-                                                        "selected_timesheet_status",
-                                                        JSON.stringify(values)
-                                                    );
-                                                }}
-                                                selectAllByDefault={selectedTimesheetStatus.length > 0 ? false : true}
-                                                width={"96%"}
-                                            />
-                                        )
-                                    }
-                                </Grid>
+  // Bulk review posts a single project_code, so it needs exactly one project.
+  const bulkEnabled = applied.projects.length === 1;
 
-                                <Grid size={{ xs: 12, md: 2 }}>
-                                    {
-                                        projectsLk && (
-                                            <MultiSelect
-                                                label="Projects"
-                                                options={projectsLk}
-                                                value={selectedProjects}
-                                                onChange={(values) => {
-                                                    setSelectedProjects(values);
-                                                    localStorage.setItem(
-                                                        "selected_projects",
-                                                        JSON.stringify(values)
-                                                    );
-                                                }}
-                                                selectAllByDefault={selectedProjects.length > 0 ? false : true}
-                                                width={"96%"}
-                                            />
-                                        )
-                                    }
-                                </Grid>
+  const columns = useMemo<Column<TimesheetRow>[]>(
+    () => [
+      {
+        id: "user_name",
+        label: "Employee",
+        width: "230px",
+        sortable: true,
+        render: (row) => (
+          <div className={styles.person}>
+            <span
+              className={styles.avatar}
+              style={{ background: avatarColor(row.user_name) }}
+              aria-hidden
+            >
+              {initials(row.user_name)}
+            </span>
+            <span className={styles.personText}>
+              <a
+                className={styles.personName}
+                href={`/timesheets/${row.timesheet_code}`}
+                title={row.user_name}
+              >
+                {row.user_name}
+                <LuExternalLink size={11} className={styles.linkIcon} />
+              </a>
+              {row.user_email && (
+                <span className={styles.personEmail} title={row.user_email}>
+                  {row.user_email}
+                </span>
+              )}
+            </span>
+          </div>
+        ),
+      },
+      {
+        id: "projects",
+        label: "Projects",
+        width: "205px",
+        render: (row) => {
+          const names = row.projects ?? [];
+          if (names.length === 0)
+            return <span className={styles.muted}>No entries</span>;
+          const shown = names.slice(0, 2);
+          return (
+            <span className={styles.tags} title={names.join(", ")}>
+              {shown.map((name) => (
+                <span key={name} className={styles.tag}>
+                  {name}
+                </span>
+              ))}
+              {names.length > shown.length && (
+                <span className={styles.tagMore}>
+                  +{names.length - shown.length}
+                </span>
+              )}
+            </span>
+          );
+        },
+      },
+      {
+        id: "entry_count",
+        label: "Entries",
+        width: "90px",
+        align: "center",
+        render: (row) => (
+          <span className={styles.entries}>{row.entry_count ?? 0}</span>
+        ),
+      },
+      {
+        id: "timesheet_status",
+        label: "Status",
+        width: "165px",
+        sortable: true,
+        render: (row) => <StatusPill status={row.timesheet_status} />,
+      },
+      {
+        id: "week_start",
+        label: "Period",
+        width: "200px",
+        sortable: true,
+        render: (row) => (
+          <span className={styles.period}>
+            {row.week_start}
+            <span className={styles.periodArrow}>→</span>
+            {row.week_end}
+          </span>
+        ),
+      },
+      {
+        id: "total_hours",
+        label: "Hours",
+        width: "140px",
+        align: "right",
+        sortable: true,
+        render: (row) => {
+          const hours = Number(row.total_hours ?? 0);
+          const over = hours > FULL_WEEK_HOURS;
+          return (
+            <span className={styles.hours}>
+              <span className={styles.hoursTop}>
+                <span className={styles.hoursValue}>{hours.toFixed(2)}</span>
+                <span className={styles.hoursOf}>/ {FULL_WEEK_HOURS}</span>
+              </span>
+              <span className={styles.hoursBar}>
+                <span
+                  className={`${styles.hoursFill} ${over ? styles.hoursOver : ""}`}
+                  style={{
+                    width: `${Math.min(100, (hours / FULL_WEEK_HOURS) * 100)}%`,
+                  }}
+                />
+              </span>
+            </span>
+          );
+        },
+      },
+      {
+        id: "updated_at",
+        label: "Last activity",
+        width: "135px",
+        align: "right",
+        render: (row) =>
+          row.updated_at ? (
+            <span className={styles.updated} title={row.updated_at}>
+              {relativeTime(row.updated_at)}
+            </span>
+          ) : (
+            <span className={styles.muted}>—</span>
+          ),
+      },
+    ],
+    [],
+  );
 
-                                <LocalizationProvider dateAdapter={AdapterDateFns}>
-                                    <Grid size={{ xs: 12, md: 2 }} mt={1}>
-                                        <DatePicker
-                                            label="Start Date *"
-                                            value={formik.values.start_date}
-                                            onChange={(v) => {
-                                                formik.setFieldValue("start_date", v);
-                                                if (v) {
-                                                    localStorage.setItem("filter_start_date", v.toISOString());
-                                                } else {
-                                                    localStorage.removeItem("filter_start_date");
-                                                }
-                                            }}
-                                            format="dd/MM/yyyy"
-                                            slotProps={{
-                                                textField: {
-                                                    sx: {
-                                                        "& .MuiPickersSectionList-root": {
-                                                            padding: "9px 6px",
-                                                        },
-                                                    },
-                                                },
-                                            }}
-                                        />
-                                    </Grid>
+  const handleBulkReview = async (action: "approve" | "reject") => {
+    if (selected.size === 0) return;
+    setSubmitting(true);
+    try {
+      const response = await apiService.postMethod(
+        API_ENDPOINTS.TIMESHEET_BULK_REVIEW,
+        {
+          timesheet_codes: Array.from(selected),
+          action,
+          project_code: applied.projects[0],
+          comment: rejectReason,
+        },
+      );
+      if (response.data?.status === "success") {
+        toast.success(response.data.message || `Timesheets ${action}d`);
+      }
+      setSelected(new Set());
+      setRejectOpen(false);
+      setRejectReason("");
+      await fetchData();
+    } catch (error) {
+      logError(error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
-                                    <Grid size={{ xs: 12, md: 2 }} mt={1}>
-                                        <DatePicker
-                                            label="End Date *"
-                                            value={formik.values.end_date}
-                                            onChange={(v) => {
-                                                formik.setFieldValue('end_date', v);
-                                                if (v) {
-                                                    localStorage.setItem("filter_end_date", v.toISOString());
-                                                } else {
-                                                    localStorage.removeItem("filter_end_date");
-                                                }
-                                            }}
-                                            format="dd/MM/yyyy"
-                                            slotProps={{
-                                                textField: {
-                                                    sx: {
-                                                        "& .MuiPickersSectionList-root": {
-                                                            padding: "9px 6px",
-                                                        },
-                                                    },
-                                                },
-                                            }}
-                                        />
-                                    </Grid>
-                                </LocalizationProvider>
+  const handleDownload = async () => {
+    setDownloading(true);
+    try {
+      const response = await apiService.postMethod(
+        API_ENDPOINTS.DOWNLOAD_TIMESHEET,
+        buildPayload(applied, page, pageSize),
+      );
+      const base64 = response.data?.data;
+      if (typeof base64 !== "string" || base64.length === 0) {
+        toast.error("The export came back empty");
+        return;
+      }
+      downloadXlsx(base64, response.data?.filename || "timesheets.xlsx");
+    } catch (error) {
+      logError(error);
+      toast.error("Could not download the export");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
-                                <Grid size={{ xs: 4, md: 1 }} mt={1}>
-                                    <Button
-                                        type="submit"
-                                        onClick={handleSubmit}
-                                        label='Submit'
-                                    />
-                                </Grid>
-                            </Grid>
-                        </Grid>
+  return (
+    <>
+      <ReportFilterBar
+        draft={filters.draft}
+        errors={filters.errors}
+        isDirty={filters.isDirty}
+        canApply={filters.canApply}
+        fields={["search", "statuses", "projects"]}
+        options={{ statuses: statusOptions, projects: projectOptions }}
+        busy={loading}
+        onChange={filters.setField}
+        onApply={filters.apply}
+        onReset={filters.reset}
+      />
 
-                        <Grid>
-                            {selectedIds.size > 0 && (
-                                <Box
-                                    sx={{
-                                        p: '4px 12px',
-                                        border: '1px solid #e5e7eb',
-                                        borderRadius: 1,
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 1.5,
-                                        marginTop: '16px',
-                                        background: '#F8FAFF',
-                                    }}
-                                >
-                                    <Typography variant="body2">{selectedIds.size} Selected</Typography>
-                                    <Box sx={{ flex: 1 }} />
-                                    <Button variant="secondary" onClick={() => setSelectedIds(new Set())} style={{ fontSize: '14px', padding: '5px 10px' }}>
-                                        Clear
-                                    </Button>
-                                    <Button variant="danger" onClick={() => setShowRejectModal(true)} style={{ fontSize: '14px', padding: '5px 10px' }}>
-                                        Reject
-                                    </Button>
-                                    <Button variant="success" onClick={() => handleBulkApprove("approve")} style={{ fontSize: '14px', padding: '5px 10px' }}>
-                                        Approve
-                                    </Button>
-                                </Box>
-                            )}
-                        </Grid>
+      <DataTable<TimesheetRow>
+        title="Timesheets"
+        meta={
+          loading
+            ? "Loading…"
+            : `${total.toLocaleString()} record${total === 1 ? "" : "s"}`
+        }
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.timesheet_code}
+        loading={loading}
+        emptyTitle="No timesheets match these filters"
+        emptyHint="Widen the date range or include more statuses, then apply again."
+        notice={
+          bulkEnabled
+            ? undefined
+            : "Select exactly one project in the filters to enable bulk approve and reject."
+        }
+        selection={
+          bulkEnabled
+            ? {
+                selected,
+                selectableKeys,
+                onToggle: (key) =>
+                  setSelected((previous) => {
+                    const next = new Set(previous);
+                    if (next.has(key)) next.delete(key);
+                    else next.add(key);
+                    return next;
+                  }),
+                onToggleAll: () =>
+                  setSelected((previous) => {
+                    const next = new Set(previous);
+                    const allOn = selectableKeys.every((key) => next.has(key));
+                    selectableKeys.forEach((key) =>
+                      allOn ? next.delete(key) : next.add(key),
+                    );
+                    return next;
+                  }),
+              }
+            : undefined
+        }
+        bulkBar={
+          selected.size > 0 ? (
+            <div className={styles.bulkBar}>
+              <span className={styles.bulkCount}>{selected.size} selected</span>
+              <Button
+                variant="secondary"
+                label="Clear"
+                onClick={() => setSelected(new Set())}
+                disabled={submitting}
+                sx={{ fontSize: "12px", padding: "6px 11px" }}
+              />
+              <Button
+                variant="danger"
+                label="Reject"
+                onClick={() => setRejectOpen(true)}
+                disabled={submitting}
+                sx={{ fontSize: "12px", padding: "6px 11px" }}
+              />
+              <Button
+                variant="success"
+                label="Approve"
+                onClick={() => handleBulkReview("approve")}
+                disabled={submitting}
+                sx={{ fontSize: "12px", padding: "6px 11px" }}
+              />
+            </div>
+          ) : undefined
+        }
+        toolbar={
+          <Button
+            variant="secondary"
+            label={downloading ? "Preparing…" : "Export"}
+            leftIcon={<LuDownload size={14} />}
+            onClick={handleDownload}
+            disabled={downloading || loading}
+            sx={{ fontSize: "12px", padding: "8px 13px" }}
+          />
+        }
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        onPageChange={setPage}
+        minWidth={1120}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
 
-                        <Grid size={{ xs:  12, md:1}} display={"flex"} justifyContent={"flex-end"}>
-                            <Tooltip title="Download Timesheets">
-                                <IconButton
-                                    onClick={handleDownload}
-                                    color="primary"
-                                    sx={{
-                                        padding: 1,
-                                        borderRadius: '50%',
-                                        width: 40,
-                                        height: 40,
-                                        minWidth: 0,
-                                    }}
-                                >
-                                    <DownloadIcon />
-                                </IconButton>
-                            </Tooltip>
-                        </Grid>
+      <Modal
+        open={rejectOpen}
+        title={`Reject ${selected.size} ${selected.size === 1 ? "timesheet" : "timesheets"}`}
+        subtitle="The reason is recorded in the timesheet history."
+        onClose={() => setRejectOpen(false)}
+        busy={submitting}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              label="Cancel"
+              onClick={() => setRejectOpen(false)}
+              disabled={submitting}
+            />
+            <Button
+              variant="danger"
+              label={submitting ? "Rejecting…" : "Reject"}
+              onClick={() => handleBulkReview("reject")}
+              disabled={submitting || !rejectReason.trim()}
+            />
+          </>
+        }
+      >
+        <label className={styles.reasonLabel} htmlFor="reject-reason">
+          Reason for rejection
+        </label>
+        <textarea
+          id="reject-reason"
+          className={styles.reason}
+          value={rejectReason}
+          onChange={(event) => setRejectReason(event.target.value)}
+          maxLength={500}
+          rows={4}
+          placeholder="Explain what needs correcting…"
+        />
+        <p className={styles.counter}>{rejectReason.length}/500</p>
+      </Modal>
+    </>
+  );
+};
 
-                        <Grid mt={2} size={{ xs: 12 }}>
-                            {
-                                tableLoading ? (
-                                    <Skeleton variant="rectangular" width="100%" height={400} />
-                                ) : (
-                                    <CustomTable<any>
-                                        columns={columns}
-                                        data={data?.timesheet}
-                                        totalRows={data?.meta.total}
-                                        defaultPage={page}
-                                        defaultPageSize={size}
-                                        defaultSortBy={sortBy}
-                                        defaultSortDirection={sortDirection}
-                                        onRefresh={fetchData}
-                                        onSortChange={handleSortChange}
-                                        onPageChange={handlePageChange}
-                                        rowPadding='12px 8px'
-                                    />
-                                )
-                            }
-                        </Grid>
+/**
+ * "3 days ago" style label. The API sends a preformatted IST string such as
+ * "Jun 14, 2026 05:30 PM", so it is parsed back before comparing.
+ */
+const relativeTime = (value: string): string => {
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return value;
 
-                        <Dialog
-                            open={showRejectModal}
-                            onClose={() => !rejecting && setShowRejectModal(false)}
-                            maxWidth="sm"
-                            fullWidth
-                            PaperProps={{ sx: { borderRadius: 2 } }}
-                        >
-                            <DialogTitle sx={{ pb: 1 }}>
-                                Reject {selectedIds.size} {selectedIds.size === 1 ? 'item' : 'items'}
-                            </DialogTitle>
-                            <DialogContent dividers>
-                                <TextField
-                                    label="Reason for rejection"
-                                    value={rejectReason}
-                                    onChange={(e) => setRejectReason(e.target.value)}
-                                    fullWidth
-                                    multiline
-                                    minRows={3}
-                                    inputProps={{ maxLength: 500 }}
-                                    helperText={`${rejectReason.length}/500`}
-                                />
-                            </DialogContent>
-                            <DialogActions>
-                                <Button variant="secondary" onClick={() => setShowRejectModal(false)} disabled={rejecting}>
-                                    Cancel
-                                </Button>
-                                <Button variant="danger" onClick={() => handleBulkApprove("reject")} disabled={rejecting || !rejectReason.trim()}>
-                                    {rejecting ? 'Rejecting...' : 'Reject'}
-                                </Button>
-                            </DialogActions>
-                        </Dialog>
-                    </Grid>
-                )
-            }
-        </>
+  const minutes = Math.round((Date.now() - then) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d ago`;
+
+  const months = Math.round(days / 30);
+  return months < 12 ? `${months}mo ago` : `${Math.round(months / 12)}y ago`;
+};
+
+const logError = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    console.error(
+      "Timesheet report error:",
+      error.response?.data ?? error.message,
     );
+  } else {
+    console.error("Unexpected timesheet report error:", error);
+  }
+};
+
+const downloadXlsx = (base64: string, filename: string) => {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  const blob = new Blob([bytes], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
 };
 
 export default TimesheetList;

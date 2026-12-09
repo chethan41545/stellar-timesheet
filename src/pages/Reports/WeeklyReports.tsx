@@ -1,605 +1,530 @@
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
+  LuChartColumn,
+  LuChartPie,
+  LuClock3,
+  LuFolderKanban,
+  LuLayers,
+  LuTrendingUp,
+  LuUsers,
+} from "react-icons/lu";
+import axios from "axios";
+
 import apiService from "../../services/apiService";
 import { API_ENDPOINTS } from "../../constants/apiUrls";
-import axios from "axios";
-import {
-    Skeleton,
-    Box,
-    Grid,
-    Typography,
-    Paper,
-    useTheme,
-    alpha,
-} from "@mui/material";
-import {
-    BarChart,
-    Bar,
-    XAxis,
-    YAxis,
-    Tooltip,
-    PieChart,
-    Pie,
-    Cell,
-    ResponsiveContainer,
-    Legend,
-} from "recharts";
-import MultiSelect from "../../shared/MultiSelect/MultiSelectWithoutController";
-import {
-    TrendingUp,
-    Assignment,
-    People,
-    AccessTime,
-    PieChart as PieChartIcon,
-    BarChart as BarChartIcon,
-    StackedBarChart,
-} from "@mui/icons-material";
-import { useFormik } from "formik";
-import * as yup from 'yup';
 import { formatDate, getCurrentWeekDates } from "../../utils/dateUtils";
-import Button from "../../shared/Button/Button";
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
-import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
-import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import ReportFilterBar from "./filters/ReportFilters";
+import { useFilters } from "../../shared/ui/useFilters";
+import { validateReportFilters } from "./filters/validateReportFilters";
+import type { ReportFilters } from "./filters/types";
+import type { SelectOption } from "../../shared/ui/types";
+import MetricCard from "../../shared/ui/MetricCard/MetricCard";
+import ChartCard from "./components/ChartCard";
+import ChartTooltip from "./components/ChartTooltip";
+import {
+  BAR_GRADIENT,
+  CHART_CURSOR,
+  CHART_GRID,
+  axisTick,
+  formatHours,
+  seriesColor,
+  truncate,
+} from "./components/chartTokens";
+import { useLookupOptions } from "./useLookupOptions";
+import styles from "./WeeklyReports.module.css";
 
-interface ReportResponse {
-    employee_summary: { user_full_name: string; total_hours: number }[];
-    project_summary: { project_name: string; total_hours: number }[];
-    task_summary: any[];
-}
+type ProjectSummary = { project_name: string; total_hours: number };
+type EmployeeSummary = { user_full_name: string; total_hours: number };
+type TaskSummaryRow = Record<string, string | number>;
 
-const COLORS = [
-    "#4F8EF7",
-    "#5E99F7",
-    "#6BA4F8",
-    "#7BAFF9",
-    "#8CBDF9",
-    "#9DCBF9",
-    "#AED9FA",
-    "#BFE7FB",
-];
+type ReportResponse = {
+  employee_summary: EmployeeSummary[];
+  project_summary: ProjectSummary[];
+  task_summary: TaskSummaryRow[];
+};
 
-const LESSER_COLORS = [
-    "#4F8EF7",
-    "#6BA4F8",
-    "#8CBDF9",
-    "#9DCBF9",
-    "#BFE7FB",
-];
+const EMPTY_REPORT: ReportResponse = {
+  employee_summary: [],
+  project_summary: [],
+  task_summary: [],
+};
 
-const WeeklyReports: React.FC = () => {
-    const [data, setData] = useState<ReportResponse | null>(null);
-    const [users, setUsers] = useState<any>([]);
-    const [loading, setLoading] = useState(true);
-    const [selected, setSelected] = React.useState<string[]>([]);
-    const theme = useTheme();
+/** Shared chart height for the top row, so both cards line up. */
+const ROW_CHART_HEIGHT = 380;
+/** Vertical room each employee bar needs to stay legible. */
+const BAR_SLOT = 34;
 
-    const lookUpData = JSON.parse(
-        localStorage.getItem("lookup") || "{}"
-    );
+const WeeklyReports = () => {
+  const { projects: projectOptions } = useLookupOptions();
+  const [users, setUsers] = useState<SelectOption[]>([]);
+  const [data, setData] = useState<ReportResponse>(EMPTY_REPORT);
+  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingReport, setLoadingReport] = useState(true);
 
-    const projectsLk = lookUpData?.projects ?? [];
-
-    const getInitialProjects = () => {
-        const saved = localStorage.getItem("selected_projects");
-
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    return parsed;
-                }
-            } catch {
-                // ignore invalid storage
-            }
-        }
-
-        // fallback → select all
-        return projectsLk.map((s: any) => s.value);
-    };
-
-    const [selectedProjects, setSelectedProjects] =
-        React.useState<string[]>(getInitialProjects());
-
-    useEffect(() => {
-        fetchUsers();
-    }, []);
-
-    useEffect(() => {
-        if (selected.length > 0) {
-            fetchReports();
-        }
-    }, [selected]);
-
+  const defaults = useMemo<ReportFilters>(() => {
     const { monday, sunday } = getCurrentWeekDates();
-
-    const validationSchema = yup.object({
-        start_date: yup.date().nullable().required('Start date is required'),
-        end_date: yup
-            .date()
-            .nullable()
-            .min(yup.ref('start_date'), 'End date must be after start date'),
-    });
-
-    // Get initial dates from localStorage or use current week dates
-    const getInitialDates = () => {
-        const savedStart = localStorage.getItem("filter_start_date");
-        const savedEnd = localStorage.getItem("filter_end_date");
-
-        return {
-            start_date: savedStart ? new Date(savedStart) : monday,
-            end_date: savedEnd ? new Date(savedEnd) : sunday,
-        };
+    return {
+      search: "",
+      statuses: [],
+      projects: projectOptions.map((option) => option.value),
+      users: [],
+      startDate: monday,
+      endDate: sunday,
     };
+  }, [projectOptions]);
 
-    const initialDates = getInitialDates();
+  const filters = useFilters("reports:weekly", defaults, validateReportFilters);
+  const { applied, hydrate } = filters;
 
-    const formik = useFormik<any>({
-        initialValues: {
-            start_date: initialDates.start_date,
-            end_date: initialDates.end_date,
-        },
-        validationSchema,
-        onSubmit: async () => {
-            fetchReports();
-        }
-    });
+  useEffect(() => {
+    let cancelled = false;
 
-    const handleSubmit = () => {
-        formik.handleSubmit();
-    };
-
-    const fetchUsers = async () => {
-        try {
-            const payload = { variant: "all" };
-            const response = await apiService.postMethod(
-                API_ENDPOINTS.GET_USER_LIST,
-                payload
-            );
-
-            const usersList = response.data.data.map((user: any) => ({
-                label: user.name,
-                value: user.code,
-            }));
-
-            setUsers(usersList);
-            setSelected(usersList.map((s: any) => s.value));
-        } catch (error) {
-            if (axios.isAxiosError(error)) {
-                console.error("API Error:", error.response?.data);
-            } else {
-                console.error(error);
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchReports = async () => {
-        try {
-            const payload = {
-                user_codes: selected,
-                projects: selectedProjects,
-                "start_date": formik.values.start_date ? formatDate(formik.values.start_date, 'YYYY-MM-DD') : null,
-                "end_date": formik.values.end_date ? formatDate(formik.values.end_date, 'YYYY-MM-DD') : null
-            };
-            const response = await apiService.postMethod(
-                API_ENDPOINTS.PROJECT_REPORTS,
-                payload
-            );
-            setData(response.data.data);
-        } catch (error) {
-            if (axios.isAxiosError(error)) {
-                console.error("API Error:", error.response?.data);
-            } else {
-                console.error(error);
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    if (loading) {
-        return (
-            <Grid container>
-                <Skeleton variant="rectangular" width="100%" height={150} sx={{ mb: 3, borderRadius: 2 }} />
-                <Grid size={{ xs: 12 }}>
-                    <Grid container spacing={3} sx={{ mb: 4 }}>
-                        {[1, 2, 3, 4].map((i) => (
-                            <Grid size={{ xs: 12, sm: 6, md: 2.5 }} key={i}>
-                                <Skeleton variant="rectangular" height={140} sx={{ borderRadius: 3 }} />
-                            </Grid>
-                        ))}
-                    </Grid>
-                </Grid>
-                <Skeleton variant="rectangular" width="100%" height={400} sx={{ borderRadius: 3, mb: 3 }} />
-                <Skeleton variant="rectangular" width="100%" height={400} sx={{ borderRadius: 3 }} />
-            </Grid>
+    const loadUsers = async () => {
+      try {
+        const response = await apiService.postMethod(
+          API_ENDPOINTS.GET_USER_LIST,
+          { variant: "all" },
         );
+        if (cancelled) return;
+        const list: SelectOption[] = (response.data?.data ?? []).map(
+          (user: { name: string; code: string }) => ({
+            label: user.name,
+            value: user.code,
+          }),
+        );
+        setUsers(list);
+        // Everyone by default, unless a saved selection already exists.
+        hydrate({ users: list.map((item) => item.value) });
+      } catch (error) {
+        if (!cancelled) logError(error);
+      } finally {
+        if (!cancelled) setLoadingUsers(false);
+      }
+    };
+
+    void loadUsers();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrate]);
+
+  useEffect(() => {
+    hydrate({ projects: projectOptions.map((option) => option.value) });
+  }, [projectOptions, hydrate]);
+
+  const fetchReport = useCallback(async (active: ReportFilters) => {
+    setLoadingReport(true);
+    try {
+      const response = await apiService.postMethod(
+        API_ENDPOINTS.PROJECT_REPORTS,
+        {
+          user_codes: active.users,
+          projects: active.projects,
+          start_date: active.startDate
+            ? formatDate(active.startDate, "YYYY-MM-DD")
+            : null,
+          end_date: active.endDate
+            ? formatDate(active.endDate, "YYYY-MM-DD")
+            : null,
+        },
+      );
+      const payload = response.data?.data ?? {};
+      setData({
+        employee_summary: payload.employee_summary ?? [],
+        project_summary: payload.project_summary ?? [],
+        task_summary: payload.task_summary ?? [],
+      });
+    } catch (error) {
+      logError(error);
+      setData(EMPTY_REPORT);
+    } finally {
+      setLoadingReport(false);
     }
+  }, []);
 
-    const totalHours = data?.project_summary.reduce((a, b) => a + b.total_hours, 0) || 0;
-    const uniqueEmployees = new Set(data?.employee_summary.map((e) => e.user_full_name)).size;
-    const taskNames = Object.keys(data?.task_summary[0] || {}).filter((k) => k !== "project_name");
+  // Only the applied filters trigger a fetch, so editing the bar is free.
+  useEffect(() => {
+    void fetchReport(applied);
+  }, [applied, fetchReport]);
 
-    const StatCard = ({
-        title,
-        value,
-        icon: Icon,
-        subtitle,
-    }: {
-        title: string;
-        value: string | number;
-        icon: React.ElementType;
-        subtitle?: string;
-    }) => (
-        <Paper
-            elevation={0}
-            sx={{
-                p: 3,
-                borderRadius: 3,
-                position: "relative",
-                border: "1px dashed black",
-                overflow: "hidden",
-            }}
+  const rangeLabel = useMemo(
+    () => describeRange(applied.startDate, applied.endDate),
+    [applied.startDate, applied.endDate],
+  );
+
+  const totals = useMemo(() => {
+    const totalHours = data.project_summary.reduce(
+      (sum, row) => sum + (Number(row.total_hours) || 0),
+      0,
+    );
+    const days = countDays(applied.startDate, applied.endDate);
+    const topProject = [...data.project_summary].sort(
+      (a, b) => Number(b.total_hours) - Number(a.total_hours),
+    )[0];
+    return {
+      totalHours,
+      projects: data.project_summary.length,
+      people: new Set(data.employee_summary.map((row) => row.user_full_name))
+        .size,
+      // Averaged over the selected range, not a hardcoded 7 days.
+      averagePerDay: days > 0 ? totalHours / days : 0,
+      days,
+      topProject,
+    };
+  }, [data, applied.startDate, applied.endDate]);
+
+  const employeeChartData = useMemo(
+    () =>
+      [...data.employee_summary]
+        .sort((a, b) => Number(b.total_hours) - Number(a.total_hours))
+        .map((row) => ({
+          name: row.user_full_name,
+          short: truncate(row.user_full_name, 16),
+          hours: Number(row.total_hours) || 0,
+        })),
+    [data.employee_summary],
+  );
+
+  const projectChartData = useMemo(
+    () =>
+      [...data.project_summary]
+        .sort((a, b) => Number(b.total_hours) - Number(a.total_hours))
+        .map((row) => ({
+          name: row.project_name,
+          hours: Number(row.total_hours) || 0,
+        })),
+    [data.project_summary],
+  );
+
+  const taskKeys = useMemo(() => {
+    const keys = new Set<string>();
+    data.task_summary.forEach((row) => {
+      Object.keys(row).forEach((key) => {
+        if (key !== "project_name") keys.add(key);
+      });
+    });
+    return [...keys];
+  }, [data.task_summary]);
+
+  const busy = loadingUsers || loadingReport;
+
+  return (
+    <>
+      <ReportFilterBar
+        draft={filters.draft}
+        errors={filters.errors}
+        isDirty={filters.isDirty}
+        canApply={filters.canApply}
+        fields={["users", "projects"]}
+        options={{ users, projects: projectOptions }}
+        busy={busy}
+        onChange={filters.setField}
+        onApply={filters.apply}
+        onReset={filters.reset}
+      />
+
+      <div className={styles.metrics}>
+        <MetricCard
+          label="Total hours"
+          value={formatHours(totals.totalHours)}
+          unit="h"
+          hint={rangeLabel}
+          icon={LuClock3}
+          accent="#1f4d87"
+          loading={loadingReport}
+        />
+        <MetricCard
+          label="Active projects"
+          value={totals.projects}
+          hint={
+            totals.topProject
+              ? `Top: ${truncate(totals.topProject.project_name, 18)}`
+              : "With logged time"
+          }
+          icon={LuFolderKanban}
+          accent="#06b6a4"
+          loading={loadingReport}
+        />
+        <MetricCard
+          label="Team members"
+          value={totals.people}
+          hint={
+            users.length > 0
+              ? `of ${users.length} in the organisation`
+              : "Contributing hours"
+          }
+          icon={LuUsers}
+          accent="#7c5cff"
+          share={users.length > 0 ? totals.people / users.length : undefined}
+          loading={loadingReport}
+        />
+        <MetricCard
+          label="Avg hours / day"
+          value={formatHours(totals.averagePerDay)}
+          unit="h"
+          hint={`Across ${totals.days} day${totals.days === 1 ? "" : "s"}`}
+          icon={LuTrendingUp}
+          accent="#f5a524"
+          loading={loadingReport}
+        />
+      </div>
+
+      <div className={styles.chartRow}>
+        <div className={styles.chartWide}>
+          <ChartCard
+            title="Hours by employee"
+            subtitle={
+              employeeChartData.length > 10
+                ? `${employeeChartData.length} people · scroll for more`
+                : rangeLabel
+            }
+            icon={LuChartColumn}
+            height={ROW_CHART_HEIGHT}
+            innerHeight={employeeChartData.length * BAR_SLOT}
+            loading={loadingReport}
+            isEmpty={employeeChartData.length === 0}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              {/* Horizontal bars keep long names readable instead of
+                  rotating them 45 degrees under a vertical axis. */}
+              <BarChart
+                data={employeeChartData}
+                layout="vertical"
+                margin={{ top: 4, right: 36, left: 4, bottom: 4 }}
+              >
+                <defs>
+                  <linearGradient id="rpEmployeeBar" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor={BAR_GRADIENT.from} />
+                    <stop offset="100%" stopColor={BAR_GRADIENT.to} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid
+                  stroke={CHART_GRID}
+                  horizontal={false}
+                  strokeDasharray="3 3"
+                />
+                <XAxis
+                  type="number"
+                  tick={axisTick}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="short"
+                  width={126}
+                  tick={axisTick}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: CHART_CURSOR }}
+                  content={
+                    <ChartTooltip
+                      titleKey="name"
+                      singleSeries
+                      total={totals.totalHours}
+                    />
+                  }
+                />
+                <Bar
+                  dataKey="hours"
+                  fill="url(#rpEmployeeBar)"
+                  radius={[0, 7, 7, 0]}
+                  barSize={18}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </div>
+
+        <div className={styles.chartNarrow}>
+          <ChartCard
+            title="Hours by project"
+            subtitle={rangeLabel}
+            icon={LuChartPie}
+            height={ROW_CHART_HEIGHT}
+            loading={loadingReport}
+            isEmpty={projectChartData.length === 0}
+          >
+            {/* Donut plus a real breakdown list. Recharts' own legend only
+                showed colour swatches against clipped names, and it squeezed
+                the donut off-centre to make room. */}
+            <div className={styles.breakdown}>
+              <div className={styles.donutWrap}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={projectChartData}
+                      dataKey="hours"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius="56%"
+                      outerRadius="84%"
+                      paddingAngle={2}
+                      stroke="#fff"
+                      strokeWidth={2}
+                    >
+                      {projectChartData.map((row, index) => (
+                        <Cell key={row.name} fill={seriesColor(index)} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={<ChartTooltip total={totals.totalHours} />}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+
+                {/* Centre label carries the total so the donut reads at a glance */}
+                <div className={styles.donutCentre} aria-hidden>
+                  <span className={styles.donutValue}>
+                    {formatHours(totals.totalHours)}
+                  </span>
+                  <span className={styles.donutLabel}>total hours</span>
+                </div>
+              </div>
+
+              <ul className={styles.legendList}>
+                {projectChartData.map((row, index) => (
+                  <li key={row.name} className={styles.legendRow}>
+                    <span
+                      className={styles.legendDot}
+                      style={{ background: seriesColor(index) }}
+                      aria-hidden
+                    />
+                    <span className={styles.legendName} title={row.name}>
+                      {row.name}
+                    </span>
+                    <span className={styles.legendMeta}>
+                      <span className={styles.legendVal}>
+                        {formatHours(row.hours)}h
+                      </span>
+                      <span className={styles.legendPct}>
+                        {totals.totalHours > 0
+                          ? `${((row.hours / totals.totalHours) * 100).toFixed(0)}%`
+                          : "0%"}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </ChartCard>
+        </div>
+      </div>
+
+      <div className={styles.chartFull}>
+        <ChartCard
+          title="Task hours by project"
+          subtitle={rangeLabel}
+          icon={LuLayers}
+          height={400}
+          loading={loadingReport}
+          isEmpty={data.task_summary.length === 0 || taskKeys.length === 0}
         >
-            <Box sx={{ position: "relative", zIndex: 1 }}>
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                    <Box>
-                        <Typography variant="subtitle2" sx={{ opacity: 0.9, fontWeight: 500 }}>
-                            {title}
-                        </Typography>
-                        <Typography variant="h4" sx={{ mt: 1, fontWeight: 700 }}>
-                            {value}
-                        </Typography>
-                        {subtitle && (
-                            <Typography variant="caption" sx={{ opacity: 0.8, display: "block", mt: 0.5 }}>
-                                {subtitle}
-                            </Typography>
-                        )}
-                    </Box>
-                    <Icon sx={{ fontSize: 32, opacity: 0.9 }} />
-                </Box>
-            </Box>
-        </Paper>
-    );
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={data.task_summary}
+              margin={{ top: 4, right: 20, left: 4, bottom: 4 }}
+              barGap={3}
+              barCategoryGap="22%"
+            >
+              <CartesianGrid
+                stroke={CHART_GRID}
+                vertical={false}
+                strokeDasharray="3 3"
+              />
+              <XAxis
+                dataKey="project_name"
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                tickFormatter={(value: string) => truncate(value, 14)}
+                interval={0}
+              />
+              <YAxis tick={axisTick} axisLine={false} tickLine={false} />
+              <Tooltip
+                cursor={{ fill: CHART_CURSOR }}
+                content={<ChartTooltip />}
+              />
+              <Legend
+                iconType="circle"
+                iconSize={8}
+                wrapperStyle={{ paddingTop: 10 }}
+                formatter={(value: string) => (
+                  <span className={styles.legendText}>
+                    {value.replace(/_/g, " ")}
+                  </span>
+                )}
+              />
+              {taskKeys.map((task, index) => (
+                <Bar
+                  key={task}
+                  dataKey={task}
+                  name={task.replace(/_/g, " ")}
+                  fill={seriesColor(index)}
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={30}
+                />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartCard>
+      </div>
+    </>
+  );
+};
 
-    return (
-        <Grid container sx={{ py: 0 }}>
-            <Grid size={{ xs: 12 }}>
-                <Paper
-                    elevation={0}
-                    sx={{
-                        p: 3,
-                        mb: 4,
-                        borderRadius: 3,
-                        background: alpha(theme.palette.primary.main, 0.03),
-                        border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                    }}
-                >
-                    <Grid container spacing={2} alignItems="center">
-                        <Grid size={{ xs: 12, md: 2.5 }}>
-                            {users && (
-                                <MultiSelect
-                                    label="Users"
-                                    options={users}
-                                    value={selected}
-                                    onChange={setSelected}
-                                    selectAllByDefault={true}
-                                    width={"94%"}
-                                />
-                            )}
-                        </Grid>
+const logError = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    console.error("Reports API error:", error.response?.data ?? error.message);
+  } else {
+    console.error("Unexpected reports error:", error);
+  }
+};
 
-                        <Grid size={{ xs: 12, md: 2 }}>
-                            {
-                                projectsLk && (
-                                    <MultiSelect
-                                        label="Projects"
-                                        options={projectsLk}
-                                        value={selectedProjects}
-                                        onChange={(values) => {
-                                            setSelectedProjects(values);
-                                            localStorage.setItem(
-                                                "selected_projects",
-                                                JSON.stringify(values)
-                                            );
-                                        }}
-                                        selectAllByDefault={selectedProjects.length > 0 ? false : true}
-                                        width={"96%"}
-                                    />
-                                )
-                            }
-                        </Grid>
+const countDays = (start: Date | null, end: Date | null): number => {
+  if (!start || !end) return 0;
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
+  const from = new Date(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate(),
+  ).getTime();
+  const to = new Date(
+    end.getFullYear(),
+    end.getMonth(),
+    end.getDate(),
+  ).getTime();
+  if (to < from) return 0;
+  return Math.round((to - from) / 86_400_000) + 1;
+};
 
-                        <LocalizationProvider dateAdapter={AdapterDateFns}>
-                            <Grid size={{ xs: 12, md: 2.5 }}>
-                                <DatePicker
-                                    label="Start Date *"
-                                    value={formik.values.start_date}
-                                    onChange={(v) => {
-                                        formik.setFieldValue('start_date', v);
-                                        if (v) {
-                                            localStorage.setItem("filter_start_date", v.toISOString());
-                                        } else {
-                                            localStorage.removeItem("filter_start_date");
-                                        }
-                                    }}
-                                    format="dd/MM/yyyy"
-                                    slotProps={{
-                                        textField: {
-                                            sx: {
-                                                "& .MuiPickersSectionList-root": {
-                                                    padding: "9px 6px",
-                                                },
-                                            },
-                                        },
-                                    }}
-                                />
-                            </Grid>
-
-                            <Grid size={{ xs: 12, md: 2.5 }}>
-                                <DatePicker
-                                    label="End Date *"
-                                    value={formik.values.end_date}
-                                    onChange={(v) => {
-                                        formik.setFieldValue('end_date', v);
-                                        if (v) {
-                                            localStorage.setItem("filter_end_date", v.toISOString());
-                                        } else {
-                                            localStorage.removeItem("filter_end_date");
-                                        }
-                                    }}
-                                    format="dd/MM/yyyy"
-                                    slotProps={{
-                                        textField: {
-                                            sx: {
-                                                "& .MuiPickersSectionList-root": {
-                                                    padding: "9px 6px",
-                                                },
-                                            },
-                                        },
-                                    }}
-                                />
-                            </Grid>
-
-                            <Grid size={{ xs: 4, md: 1 }}>
-                                <Button
-                                    type="submit"
-                                    onClick={handleSubmit}
-                                    label='Submit'
-                                />
-                            </Grid>
-                        </LocalizationProvider>
-                    </Grid>
-                </Paper>
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-                {/* Summary Cards */}
-                <Grid container spacing={3} sx={{ mb: 4 }}>
-                    <Grid size={{ xs: 12, sm: 6, md: 2.5 }}>
-                        <StatCard
-                            title="Total Hours"
-                            value={totalHours}
-                            subtitle="This week"
-                            icon={AccessTime}
-                        />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6, md: 2.5 }}>
-                        <StatCard
-                            title="Active Projects"
-                            value={data?.project_summary.length || 0}
-                            subtitle="Across team"
-                            icon={Assignment}
-                        />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6, md: 2.5 }}>
-                        <StatCard
-                            title="Team Members"
-                            value={uniqueEmployees}
-                            subtitle="Contributing"
-                            icon={People}
-                        />
-                    </Grid>
-                    <Grid size={{ xs: 12, sm: 6, md: 2.5 }}>
-                        <StatCard
-                            title="Avg Hours/Day"
-                            value={(totalHours / 7).toFixed(1)}
-                            subtitle="Team average"
-                            icon={TrendingUp}
-                        />
-                    </Grid>
-                </Grid>
-            </Grid>
-
-            <Grid size={{ xs: 12 }}>
-                {/* Charts Grid */}
-                <Grid container spacing={3}>
-                    {/* Employee Hours Bar Chart */}
-                    <Grid size={{ xs: 12, lg: 8 }}>
-                        <Paper
-                            elevation={0}
-                            sx={{
-                                p: 3,
-                                pb: 0,
-                                borderRadius: 3,
-                                height: "100%",
-                                border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                            }}
-                        >
-                            <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-                                <BarChartIcon sx={{ mr: 1.5, color: theme.palette.primary.main }} />
-                                <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                                    Employee Hours Distribution
-                                </Typography>
-                            </Box>
-                            <Box sx={{ height: 400 }}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart
-                                        data={data?.employee_summary}
-                                        margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
-                                        barGap={8}
-                                        barCategoryGap="15%"
-                                    >
-                                        <XAxis
-                                            dataKey="user_full_name"
-                                            angle={-45}
-                                            textAnchor="end"
-                                            height={80}
-                                            tick={{ fill: theme.palette.text.secondary }}
-                                        />
-                                        <YAxis tick={{ fill: theme.palette.text.secondary }} />
-                                        <Tooltip
-                                            contentStyle={{
-                                                borderRadius: 8,
-                                                border: `1px solid ${alpha(theme.palette.divider, 0.2)}`,
-                                                boxShadow: theme.shadows[3],
-                                            }}
-                                            cursor={{ fill: alpha(theme.palette.primary.main, 0.1) }}
-                                        />
-                                        <Bar
-                                            dataKey="total_hours"
-                                            radius={[8, 8, 0, 0]}
-                                            barSize={32}
-                                            name="Hours Worked"
-                                        >
-                                            {data?.employee_summary.map((_, idx) => (
-                                                <Cell key={`cell-${idx}`} fill={COLORS[idx % COLORS.length]} />
-                                            ))}
-                                        </Bar>
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            </Box>
-                        </Paper>
-                    </Grid>
-
-                    {/* Project Hours Pie Chart */}
-                    <Grid size={{ xs: 12, lg: 4 }} mt={{ xs: 4, lg: 0 }}>
-                        <Paper
-                            elevation={0}
-                            sx={{
-                                p: 3,
-                                pb: 0,
-                                borderRadius: 3,
-                                height: "100%",
-                                border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                            }}
-                        >
-                            <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-                                <PieChartIcon sx={{ mr: 1.5, color: theme.palette.primary.main }} />
-                                <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                                    Hours by Project
-                                </Typography>
-                            </Box>
-                            <Box sx={{ height: 360 }}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <PieChart>
-                                        <Pie
-                                            data={data?.project_summary || []}
-                                            dataKey="total_hours"
-                                            nameKey="project_name"
-                                            outerRadius={100}
-                                            innerRadius={50}
-                                            paddingAngle={2}
-                                        >
-                                            {(data?.project_summary || []).map((_, i) => (
-                                                <Cell key={`cell-${i}`} fill={LESSER_COLORS[i % LESSER_COLORS.length]} />
-                                            ))}
-                                        </Pie>
-                                        <Legend
-                                            layout="vertical"
-                                            verticalAlign="middle"
-                                            align="right"
-                                            wrapperStyle={{
-                                                paddingLeft: "20px",
-                                                fontSize: "12px"
-                                            }}
-                                        />
-                                        <Tooltip
-                                            formatter={(_value, _name, props) => {
-                                                const { project_name, total_hours } = props.payload;
-                                                return [
-                                                    <div key="tooltip-content">
-                                                        <div style={{ fontWeight: 'bold', marginBottom: 4 }}>{project_name}</div>
-                                                        <div>Total Hours: <strong>{total_hours}</strong></div>
-                                                    </div>
-                                                ];
-                                            }}
-                                            contentStyle={{
-                                                borderRadius: 8,
-                                                border: `1px solid ${alpha(theme.palette.divider, 0.2)}`,
-                                                boxShadow: theme.shadows[3],
-                                            }}
-                                        />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                            </Box>
-                        </Paper>
-                    </Grid>
-
-                    {/* Task Hours Grouped Bar Chart */}
-                    <Grid size={{ xs: 12 }} mt={4}>
-                        <Paper
-                            elevation={0}
-                            sx={{
-                                p: 3,
-                                pb: 0,
-                                borderRadius: 3,
-                                border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                            }}
-                        >
-                            <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-                                <StackedBarChart sx={{ mr: 1.5, color: theme.palette.primary.main }} />
-                                <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                                    Task Hours by Project
-                                </Typography>
-                            </Box>
-                            <Box sx={{ height: 450 }}>
-                                <ResponsiveContainer width="100%" height="100%">
-                                    <BarChart
-                                        data={data?.task_summary || []}
-                                        margin={{ top: 20, right: 30, left: 20, bottom: 80 }}
-                                        barGap={4}
-                                        barCategoryGap="15%"
-                                    >
-                                        <XAxis
-                                            dataKey="project_name"
-                                            textAnchor="middle"
-                                            height={80}
-                                            tick={{ fill: theme.palette.text.secondary }}
-                                        />
-                                        <YAxis tick={{ fill: theme.palette.text.secondary }} />
-                                        <Tooltip
-                                            contentStyle={{
-                                                borderRadius: 8,
-                                                border: `1px solid ${alpha(theme.palette.divider, 0.2)}`,
-                                                boxShadow: theme.shadows[3],
-                                            }}
-                                        />
-                                        <Legend
-                                            wrapperStyle={{
-                                                paddingTop: 20,
-                                            }}
-                                        />
-                                        {taskNames.map((task, idx) => (
-                                            <Bar
-                                                key={task}
-                                                dataKey={task}
-                                                name={task.replace(/_/g, " ")}
-                                                fill={LESSER_COLORS[idx % LESSER_COLORS.length]}
-                                                radius={[8, 8, 0, 0]}
-                                                barSize={32}
-                                            />
-                                        ))}
-                                    </BarChart>
-                                </ResponsiveContainer>
-                            </Box>
-                        </Paper>
-                    </Grid>
-                </Grid>
-            </Grid>
-        </Grid>
-    );
+const describeRange = (start: Date | null, end: Date | null): string => {
+  const format = (date: Date) =>
+    date.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  if (!start || !end) return "Select a date range";
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()))
+    return "Select a date range";
+  return `${format(start)} – ${format(end)}`;
 };
 
 export default WeeklyReports;

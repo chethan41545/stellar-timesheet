@@ -1,0 +1,167 @@
+.metrics {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    margin-bottom: 20px;
+}
+
+.chartRow {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: 1fr;
+    margin-bottom: 16px;
+}
+
+@media (min-width: 1100px) {
+    .chartRow {
+        grid-template-columns: 1.45fr 1fr;
+    }
+}
+
+/* Cards size to content, so both items in the row are given the same chart
+   height in the page and line up without stretching. */
+.chartWide,
+.chartNarrow,
+.chartFull {
+    min-width: 0;
+}
+
+/* ---------- donut + breakdown ---------- */
+.breakdown {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+    align-items: center;
+    gap: 8px;
+    height: 100%;
+}
+
+.donutWrap {
+    position: relative;
+    height: 100%;
+    min-width: 0;
+}
+
+/* Centred on the donut itself rather than an arbitrary offset. */
+.donutCentre {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 2px;
+    pointer-events: none;
+    text-align: center;
+}
+
+.legendList {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.legendList::-webkit-scrollbar {
+    width: 6px;
+}
+
+.legendList::-webkit-scrollbar-thumb {
+    background: var(--ui-line-strong);
+    border-radius: 6px;
+}
+
+.legendRow {
+    display: grid;
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 8px;
+}
+
+.legendRow:hover {
+    background: var(--ui-navy-050);
+}
+
+.legendDot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.legendName {
+    min-width: 0;
+    font-size: 11.5px;
+    color: var(--ui-ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.legendMeta {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.legendVal {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ui-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.legendPct {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ui-ink-3);
+    font-variant-numeric: tabular-nums;
+    min-width: 26px;
+    text-align: right;
+}
+
+@media (max-width: 1280px) and (min-width: 1100px) {
+    .breakdown {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto;
+        align-items: stretch;
+    }
+
+    .legendList {
+        max-height: 118px;
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+
+    .legendRow {
+        flex: 1 1 46%;
+    }
+}
+
+.donutValue {
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.6px;
+    color: var(--ui-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.donutLabel {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ui-ink-3);
+}
+
+/* ---------- legend ---------- */
+.legendText {
+    font-size: 11px;
+    color: var(--ui-ink-2);
+    text-transform: capitalize;
+}
