@@ -1,826 +1,688 @@
-import React, { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
-    Box,
-    Typography,
-    TextField,
-    Grid,
-    Alert,
-    MenuItem,
-    Paper,
-    Card,
-    CardContent,
-    Chip,
-    Avatar,
-    Divider,
-    Stack,
-    Tooltip,
-    alpha,
-    useTheme,
-    Fade,
-} from '@mui/material';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { useFormik } from 'formik';
-import * as yup from 'yup';
-import apiService from '../../services/apiService';
-import { API_ENDPOINTS } from '../../constants/apiUrls';
-import axios from 'axios';
-import { toast } from 'react-toastify';
-import { useNavigate, useParams } from 'react-router-dom';
-import Button from '../../shared/Button/Button';
+  LuArrowLeft,
+  LuFolderKanban,
+  LuListChecks,
+  LuPencil,
+  LuPlus,
+  LuSave,
+  LuUsers,
+} from "react-icons/lu";
+import axios from "axios";
+import { toast } from "react-toastify";
 
-import PersonAddIcon from '@mui/icons-material/PersonAdd';
-import GroupsIcon from '@mui/icons-material/Groups';
+import apiService from "../../services/apiService";
+import { API_ENDPOINTS } from "../../constants/apiUrls";
+import Button from "../../shared/Button/Button";
+import "../../shared/ui/theme.css";
+import FormSection from "../../shared/ui/FormSection/FormSection";
+import { TextArea, TextField, Toggle } from "../../shared/ui/Field/Field";
+import Select from "../../shared/ui/Select/Select";
+import DatePicker from "../../shared/ui/DatePicker/DatePicker";
+import MultiSelect from "../../shared/ui/MultiSelect/MultiSelect";
+import Modal from "../../shared/ui/Modal/Modal";
+import { avatarColor, initials } from "../../shared/ui/avatar";
+import type { SelectOption } from "../../shared/ui/types";
+import styles from "./CreateProject.module.css";
 
-import DescriptionIcon from '@mui/icons-material/Description';
-import TaskAltIcon from '@mui/icons-material/Task';
-import CustomSkeleton from '../../shared/CustomSkeleton/CustomSkeleton';
-import TaskCreateDialog from './TaskCreateDialog';
-import CustomSwitch from '../../shared/Switch/CustomSwitch';
-import MultiSelect from '../../shared/MultiSelect/MultiSelectWithoutController';
+type Member = { code: string; name: string; is_active: boolean };
+type Task = {
+  code: string;
+  name: string;
+  description: string | null;
+  is_active: boolean;
+};
 
-interface ProjectFormData {
-    name: string;
-    description: string;
-    start_date: Date | null;
-    end_date: Date | null;
-    active: boolean;
-    manager_code: string;
-}
+type FormValues = {
+  name: string;
+  description: string;
+  start_date: Date | null;
+  end_date: Date | null;
+  manager_code: string;
+  active: boolean;
+};
 
-const validationSchema = yup.object({
-    name: yup.string().min(3).max(100).required('Project name is required'),
-    description: yup.string(),
-    start_date: yup.date().nullable().required('Start date is required'),
-    end_date: yup
-        .date()
-        .nullable()
-        .min(yup.ref('start_date'), 'End date must be after start date'),
-    manager_code: yup.string(),
-});
+type Errors = Partial<Record<keyof FormValues, string>>;
 
-const CreateProjectScreen: React.FC = () => {
-    const { id } = useParams();
+const EMPTY: FormValues = {
+  name: "",
+  description: "",
+  start_date: null,
+  end_date: null,
+  manager_code: "",
+  active: true,
+};
 
-    const navigate = useNavigate();
+const validate = (values: FormValues): Errors => {
+  const errors: Errors = {};
 
-    const isCreateMode = !id;
-    const theme = useTheme();
+  const name = values.name.trim();
+  if (!name) errors.name = "Project name is required";
+  else if (name.length < 3) errors.name = "Use at least 3 characters";
+  else if (name.length > 100) errors.name = "Keep it under 100 characters";
 
-    const [isEdit, setIsEdit] = useState(isCreateMode);
-    const [isLoading, setIsLoading] = useState(false);
-    const [isAssigning, setIsAssigning] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    // const [success, setSuccess] = useState<string | null>(null);
-    const [managers, setManagers] = useState<any[]>([]);
-    const [allEmployees, setAllEmployees] = useState<any[]>([]);
-    const [assignedEmployees, setAssignedEmployees] = useState<any[]>([]);
-    const [tasks, setTasks] = useState<any[]>([]);
-    const [selectedUsers, setSelectedUsers] = useState<any[]>([]);
+  if (!values.start_date) errors.start_date = "Start date is required";
+  else if (Number.isNaN(values.start_date.getTime()))
+    errors.start_date = "Enter a valid date";
 
-    const [open, setOpen] = useState(false);
+  if (values.end_date) {
+    if (Number.isNaN(values.end_date.getTime()))
+      errors.end_date = "Enter a valid date";
+    else if (values.start_date && values.end_date < values.start_date)
+      errors.end_date = "End date must be on or after the start date";
+  }
 
-    const handleCreateTask = async (name: string) => {
-        const payload = {
-            name,
-            description: '',
-            project_code: id,
+  return errors;
+};
+
+/** Dates go to the API as plain YYYY-MM-DD, built from local parts so the
+ *  value never shifts a day through a timezone conversion. */
+const toApiDate = (date: Date | null): string | null => {
+  if (!date || Number.isNaN(date.getTime())) return null;
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
+const fromApiDate = (value: string | null): Date | null => {
+  if (!value) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const parsed = new Date(year, month - 1, day);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const CreateProjectScreen = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const isNew = !id || id === "create";
+
+  const [editing, setEditing] = useState(isNew);
+  const [values, setValues] = useState<FormValues>(EMPTY);
+  const [touched, setTouched] = useState<Partial<Record<keyof FormValues, boolean>>>({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  const [managers, setManagers] = useState<SelectOption[]>([]);
+  const [everyone, setEveryone] = useState<SelectOption[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+
+  const [loading, setLoading] = useState(!isNew);
+  const [saving, setSaving] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [pendingMembers, setPendingMembers] = useState<string[]>([]);
+
+  const [taskOpen, setTaskOpen] = useState(false);
+  const [taskName, setTaskName] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [creatingTask, setCreatingTask] = useState(false);
+
+  const errors = useMemo(() => validate(values), [values]);
+  const readOnly = !editing;
+
+  const showError = (field: keyof FormValues) =>
+    (touched[field] || submitAttempted) && editing ? errors[field] : undefined;
+
+  const setField = <K extends keyof FormValues>(key: K, value: FormValues[K]) =>
+    setValues((previous) => ({ ...previous, [key]: value }));
+
+  /** Managers for the dropdown, and everyone for the assignment picker. */
+  const loadPeople = useCallback(async () => {
+    try {
+      const response = await apiService.postMethod(API_ENDPOINTS.GET_USER_LIST, {
+        variant: "all",
+      });
+      const users: { name: string; code: string; role: string | null }[] =
+        response.data?.data ?? [];
+      setManagers(
+        users
+          .filter((user) => user.role === "Manager" || user.role === "Super Admin")
+          .map((user) => ({ label: user.name, value: user.code })),
+      );
+      setEveryone(users.map((user) => ({ label: user.name, value: user.code })));
+    } catch (error) {
+      logError(error);
+      toast.error("Could not load users");
+    }
+  }, []);
+
+  const loadProject = useCallback(async () => {
+    if (isNew) return;
+    setLoading(true);
+    try {
+      const response = await apiService.getMethodParams(
+        API_ENDPOINTS.GET_PROJECT_DETAILS,
+        { project_code: id },
+      );
+      const project = response.data?.data ?? {};
+      setValues({
+        name: project.name ?? "",
+        description: project.description ?? "",
+        start_date: fromApiDate(project.start_date),
+        end_date: fromApiDate(project.end_date),
+        manager_code: project.manager_code ?? "",
+        active: Boolean(project.active),
+      });
+      setMembers(project.user_list ?? []);
+      setTasks(project.task_list ?? []);
+    } catch (error) {
+      logError(error);
+      toast.error("Could not load this project");
+    } finally {
+      setLoading(false);
+    }
+  }, [id, isNew]);
+
+  useEffect(() => {
+    void loadPeople();
+  }, [loadPeople]);
+
+  useEffect(() => {
+    void loadProject();
+  }, [loadProject]);
+
+  /** People not already on the project. */
+  const assignable = useMemo(() => {
+    const taken = new Set(members.map((member) => member.code));
+    return everyone.filter((option) => !taken.has(option.value));
+  }, [everyone, members]);
+
+  const handleSave = async () => {
+    setSubmitAttempted(true);
+    if (Object.keys(errors).length > 0) return;
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: values.name.trim(),
+        description: values.description.trim(),
+        start_date: toApiDate(values.start_date),
+        end_date: toApiDate(values.end_date),
+        manager_code: values.manager_code || undefined,
+        active: values.active,
+        ...(isNew ? {} : { project_code: id }),
+      };
+
+      if (isNew) {
+        const response = await apiService.postMethod(
+          API_ENDPOINTS.CREATE_PROJECT,
+          payload,
+        );
+        if (response.data?.status === "error") {
+          toast.error(response.data.message || "Could not create the project");
+          return;
         }
-        try {
-            const response = await apiService.postMethod(API_ENDPOINTS.CREATE_TASK, payload);
-            setOpen(false);
-            toast.success(response.data.message);
+        toast.success("Project created");
+        navigate(`/projects/${response.data.data.code}`);
+      } else {
+        const response = await apiService.putMethod(
+          API_ENDPOINTS.UPDATE_PROJECT,
+          payload,
+        );
+        if (response.data?.status === "error") {
+          toast.error(response.data.message || "Could not save the project");
+          return;
         }
-        catch (err) {
-            console.error(err);
-            // toast.error('Failed to Create Task');
-        }
-
-    };
-
-    /* ---------------- Fetch Managers ---------------- */
-    const fetchUsers = async (assigned: any[] = assignedEmployees) => {
-        try {
-            const payload = {"variant":"all"}
-            const response = await apiService.postMethod(API_ENDPOINTS.GET_USER_LIST, payload);
-
-            // Managers
-            setManagers(
-                response.data.data
-                    .filter((u: any) => u.role === "Manager" || u.role === "Super Admin")
-                    .map((u: any) => ({
-                        label: u.name,
-                        value: u.code,
-                        avatar: u.avatar || u.name.charAt(0)
-                    }))
-            );
-
-            const assignedCodes = new Set(assigned.map(e => e.code));
-
-            const usersList = response.data.data
-                .filter((user: any) => !assignedCodes.has(user.code))
-                .map((user: any) => ({
-                    label: user.name,
-                    value: user.code,
-                    role: user.role,
-                    avatar: user.avatar || user.name.charAt(0)
-                }));
-
-            setAllEmployees(usersList);
-
-        } catch (err) {
-            console.error(err);
-            toast.error('Failed to load users');
-        }
-    };
-
-    /* ---------------- Fetch Project Details ---------------- */
-    const fetchProjectDetails = async () => {
-        if (!id) return;
-
-        setIsLoading(true);
-        try {
-            const response = await apiService.getMethodParams(
-                API_ENDPOINTS.GET_PROJECT_DETAILS, { "project_code": id }
-            );
-
-            const project = response.data.data;
-            await fetchUsers(project.user_list);
-
-            formik.setValues({
-                name: project.name,
-                description: project.description,
-                start_date: new Date(project.start_date),
-                end_date: project.end_date ? new Date(project.end_date) : null,
-                manager_code: project.manager_code,
-                active: project.active
-            });
-
-            setAssignedEmployees(project.user_list);
-            setTasks(project.task_list);
-
-        } catch (err) {
-            toast.error('Failed to load project details');
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const assignUser = async (userCode: any) => {
-        if (!userCode || !id) return;
-
-        setIsAssigning(true);
-        const payload = {
-            user_code: userCode,
-            project_code: id,
-            action: "assign"
-        };
-
-        try {
-            const response = await apiService.postMethod(
-                API_ENDPOINTS.MANAGE_USER_PROJECT,
-                payload
-            );
-
-            if (response.status === 200) {
-                toast.success(response.data.message);
-                // Refresh the user list
-                await fetchProjectDetails();
-                setSelectedUsers([]);
-            }
-        } catch (err) {
-            toast.error('Failed to assign user');
-        } finally {
-            setIsAssigning(false);
-        }
-    };
-
-    const handleToggle = async (employee: any, variant = "employee") => {
-        try {
-            setIsLoading(true);
-            const updated = assignedEmployees.map((emp) =>
-                emp.code === employee.code ? { ...emp, is_active: !emp.is_active } : emp
-            );
-
-            if (variant === "employee") {
-                const payload = {
-                    project_code: id,
-                    user_code: [employee.code],
-                    is_active: !employee.is_active,
-                    action: "status_change"
-
-                }
-
-                const response = await apiService.postMethod(API_ENDPOINTS.MANAGE_USER_PROJECT, payload)
-                setAssignedEmployees(updated);
-                toast.success(response.data.message);
-
-            }
-
-
-
-
-        } catch (err) {
-            toast.error('Failed to update user status');
-            // Revert on error
-            const reverted = assignedEmployees.map((emp) =>
-                emp.code === employee.code ? { ...emp, is_active: employee.is_active } : emp
-            );
-            setAssignedEmployees(reverted);
-        }
-        finally {
-            setIsLoading(false);
-        }
-    };
-
-    /* ---------------- Formik ---------------- */
-    const formik = useFormik<ProjectFormData>({
-        initialValues: {
-            name: '',
-            description: '',
-            start_date: null,
-            end_date: null,
-            manager_code: '',
-            active: false
-        },
-        validationSchema,
-        onSubmit: async (values) => {
-            setIsLoading(true);
-            setError(null);
-            // setSuccess(null);
-
-            const payload = {
-                ...values,
-                project_code: id,
-                manager_code: values.manager_code,
-                start_date: values.start_date?.toISOString().split('T')[0],
-                end_date: values.end_date?.toISOString().split('T')[0],
-            };
-
-            try {
-                if (isCreateMode) {
-                    const response = await apiService.postMethod(
-                        API_ENDPOINTS.CREATE_PROJECT,
-                        payload
-                    );
-                    navigate(`/projects/${response.data.data.code}`);
-                    toast.success('Project created successfully');
-                    formik.resetForm();
-                } else {
-                    await apiService.putMethod(
-                        API_ENDPOINTS.UPDATE_PROJECT,
-                        payload
-                    );
-                    toast.success('Project updated successfully');
-                    setIsEdit(false);
-                }
-            } catch (err) {
-                if (axios.isAxiosError(err)) {
-                    setError(err.response?.data?.message || 'Something went wrong');
-                    toast.error(err.response?.data?.message || 'Operation failed');
-                }
-            } finally {
-                setIsLoading(false);
-            }
-        },
-    });
-
-    /* ---------------- Effects ---------------- */
-    useEffect(() => {
-        if (id) {
-            fetchProjectDetails();
-        } else {
-            fetchUsers(); // call users API when no project id
-        }
-    }, [id]);
-
-
-    const isDisabled = isLoading || (!isEdit && !isCreateMode);
-
-    /* ---------------- UI ---------------- */
-    return (
-        <>
-
-            {
-                isLoading ? (
-                    <Grid container spacing={2}>
-                        <Grid size={{ xs: 12 }}>
-                            <CustomSkeleton height={90} />
-                        </Grid>
-
-                        <Grid size={{ xs: 8 }}>
-                            <CustomSkeleton height={320} />
-                        </Grid>
-
-                        <Grid size={{ xs: 4 }} >
-                            <Grid container spacing={2}>
-                                <Grid size={{ xs: 12 }}>
-                                    <CustomSkeleton height={120} />
-                                </Grid>
-                                <Grid size={{ xs: 12 }}>
-
-                                    <CustomSkeleton height={220} />
-                                </Grid>
-                            </Grid>
-                        </Grid>
-
-
-                    </Grid>
-
-                )
-                    :
-                    (
-                        <LocalizationProvider dateAdapter={AdapterDateFns}>
-                            <Box sx={{
-                                // mt: 4,
-                                // px: { xs: 2, sm: 3, md: 4 }
-                            }}>
-                                {/* Header */}
-                                <Card
-                                    elevation={0}
-                                    sx={{
-                                        mb: 4,
-                                        background: `linear-gradient(135deg, ${alpha(theme.palette.primary.main, 0.1)} 0%, ${alpha(theme.palette.primary.main, 0.05)} 100%)`,
-                                        border: `1px solid ${alpha(theme.palette.primary.main, 0.2)}`,
-                                        borderRadius: 2
-                                    }}
-                                >
-                                    <CardContent>
-                                        <Stack
-                                            direction={{ xs: 'column', sm: 'row' }}
-                                            alignItems={{ xs: 'stretch', sm: 'center' }}
-                                            justifyContent="space-between"
-                                            spacing={2}
-                                        >
-                                            <Box>
-                                                <Typography variant="h5" fontWeight="600" gutterBottom>
-                                                    {isCreateMode ? 'Create New Project' : 'Project Details'}
-                                                </Typography>
-                                                <Typography variant="body2" color="text.secondary">
-                                                    {isCreateMode
-                                                        ? 'Fill in the details below to create a new project'
-                                                        : 'View and manage project information and team members'}
-                                                </Typography>
-                                            </Box>
-
-
-                                        </Stack>
-                                    </CardContent>
-                                </Card>
-
-                                {error && (
-                                    <Alert
-                                        severity="error"
-                                        sx={{ mb: 3 }}
-                                        onClose={() => setError(null)}
-                                    >
-                                        {error}
-                                    </Alert>
-                                )}
-
-                                <Grid container spacing={3}>
-                                    {/* Left Column - Project Form */}
-
-                                    <Grid size={{ xs: 12, lg: 8 }}>
-                                        <Grid container rowSpacing={2}>
-                                            <Grid size={{ xs: 12 }} >
-                                                <Card elevation={1} sx={{ borderRadius: 2 }}>
-                                                    <CardContent>
-                                                        <Typography variant="h6" fontWeight="600" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                            <DescriptionIcon color="primary" />
-                                                            Project Information
-                                                        </Typography>
-                                                        <Divider sx={{ mb: 3 }} />
-
-                                                        <form onSubmit={formik.handleSubmit}>
-                                                            <Grid container spacing={3}>
-                                                                <Grid size={{ xs: 12, sm: 6 }}>
-                                                                    <TextField
-                                                                        fullWidth
-                                                                        label="Project Name *"
-                                                                        {...formik.getFieldProps('name')}
-                                                                        disabled={isDisabled}
-                                                                        error={formik.touched.name && Boolean(formik.errors.name)}
-                                                                        helperText={formik.touched.name && formik.errors.name}
-                                                                        size="medium"
-                                                                    />
-                                                                </Grid>
-
-                                                                <Grid size={{ xs: 12, sm: 6 }}>
-                                                                    <TextField
-                                                                        select
-                                                                        fullWidth
-                                                                        label="Project Manager"
-                                                                        {...formik.getFieldProps('manager_code')}
-                                                                        disabled={isDisabled}
-                                                                        value={formik.values.manager_code || ""}
-                                                                        size="medium"
-                                                                    >
-                                                                        <MenuItem value="">
-                                                                            <em>Select a manager</em>
-                                                                        </MenuItem>
-                                                                        {managers.map((m) => (
-                                                                            <MenuItem key={m.value} value={m.value}>
-                                                                                <Stack direction="row" alignItems="center" spacing={1}>
-                                                                                    <Avatar sx={{ width: 24, height: 24, fontSize: 12 }}>
-                                                                                        {m.avatar}
-                                                                                    </Avatar>
-                                                                                    <Typography>{m.label}</Typography>
-                                                                                </Stack>
-                                                                            </MenuItem>
-                                                                        ))}
-                                                                    </TextField>
-                                                                </Grid>
-
-                                                                <Grid size={{ xs: 12, md: 3 }}>
-                                                                    <DatePicker
-                                                                        label="Start Date *"
-                                                                        value={formik.values.start_date}
-                                                                        onChange={(v) =>
-                                                                            formik.setFieldValue('start_date', v)
-                                                                        }
-                                                                        disabled={isDisabled}
-
-                                                                        slotProps={{
-                                                                            textField: {
-                                                                                sx: {
-                                                                                    "& .MuiPickersSectionList-root": {
-                                                                                        padding: "11px 6px",
-                                                                                    },
-                                                                                },
-                                                                            },
-                                                                        }}
-
-                                                                    />
-                                                                </Grid>
-
-                                                                <Grid size={{ xs: 12, md: 3 }}>
-                                                                    <DatePicker
-                                                                        label="End Date"
-                                                                        value={formik.values.end_date}
-                                                                        onChange={(v) => {
-                                                                            formik.setFieldValue('end_date', v)
-                                                                        }
-                                                                        }
-                                                                        disabled={isDisabled}
-
-                                                                        slotProps={{
-                                                                            textField: {
-                                                                                sx: {
-                                                                                    "& .MuiPickersSectionList-root": {
-                                                                                        padding: "11px 6px",
-                                                                                    },
-                                                                                },
-                                                                            },
-                                                                        }}
-                                                                    />
-                                                                </Grid>
-
-                                                                <Grid size={{ xs: 12, md: 3 }}>
-                                                                    <CustomSwitch
-                                                                        checked={formik.values.active}
-                                                                        onChange={(v) => {
-                                                                            formik.setFieldValue('active', v.target.checked)
-                                                                        }
-
-                                                                        }
-                                                                    />
-                                                                </Grid>
-
-                                                                <Grid size={{ xs: 12 }}>
-                                                                    <TextField
-                                                                        fullWidth
-                                                                        multiline
-                                                                        rows={3}
-                                                                        label="Description"
-                                                                        {...formik.getFieldProps('description')}
-                                                                        disabled={isDisabled}
-                                                                        sx={{
-                                                                            "& .MuiOutlinedInput-root": {
-                                                                                borderRadius: "4px",
-                                                                                height: "100px !important",
-                                                                                color: '#202224',
-                                                                            },
-                                                                        }}
-                                                                    />
-                                                                </Grid>
-
-                                                                {!isCreateMode && (
-                                                                    // <Stack display={'flex'} justifyContent={'flex-end'}>
-                                                                    <Stack direction="row" >
-                                                                        {!isEdit ? (
-                                                                            <Button
-                                                                                variant="secondary"
-                                                                                onClick={() => setIsEdit(true)}
-                                                                            >
-                                                                                Edit
-                                                                            </Button>
-                                                                        ) : (
-                                                                            <>
-                                                                                <Button
-                                                                                    variant="secondary"
-                                                                                    // startIcon={<CancelIcon />}
-                                                                                    onClick={() => {
-                                                                                        fetchProjectDetails();
-                                                                                        setIsEdit(false);
-                                                                                    }}
-                                                                                // sx={{ minWidth: 100 }}
-                                                                                >
-                                                                                    Cancel
-                                                                                </Button>
-
-
-
-                                                                            </>
-                                                                        )}
-                                                                    </Stack>
-                                                                )}
-
-                                                                {(isEdit || isCreateMode) && (
-                                                                    <Button
-                                                                        type="submit"
-                                                                        variant="primary"
-                                                                        disabled={isLoading || !formik.isValid}
-                                                                    >
-                                                                        {isLoading
-                                                                            ? 'Saving...'
-                                                                            : isCreateMode
-                                                                                ? 'Create Project'
-                                                                                : 'Save Changes'}
-                                                                    </Button>
-                                                                )}
-
-
-                                                            </Grid>
-                                                        </form>
-                                                    </CardContent>
-                                                </Card>
-                                            </Grid>
-
-                                            {/* Tasks */}
-                                            {
-                                                !isCreateMode && (
-                                                    <Grid size={{ xs: 12 }}>
-                                                        <Card elevation={1} sx={{ borderRadius: 2, p: 2 }} >
-                                                            <Box display={"flex"} justifyContent={"space-between"} sx={{ mb: 2 }}>
-                                                                <Typography variant="h6" fontWeight="600" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                                    <TaskAltIcon color="primary" />
-                                                                    Tasks
-
-                                                                </Typography>
-
-                                                                <Button
-                                                                    label="Create"
-                                                                    onClick={() => setOpen(true)} />
-                                                            </Box>
-
-                                                            <Grid container spacing={2}>
-
-                                                                {tasks.map((task) => (
-                                                                    <Fade in key={task.code}>
-                                                                        <Grid size={{ xs: 6 }}>
-                                                                            <Paper
-                                                                                variant="outlined"
-                                                                                sx={{
-                                                                                    p: 2,
-                                                                                    borderRadius: 1,
-                                                                                    bgcolor: task.is_active
-                                                                                        ? alpha(theme.palette.success.main, 0.05)
-                                                                                        : alpha(theme.palette.error.main, 0.05)
-                                                                                }}
-                                                                            >
-                                                                                <Stack direction="row" alignItems="center" justifyContent="space-between">
-                                                                                    <Stack direction="row" alignItems="center" spacing={1.5}>
-                                                                                        <Avatar sx={{ width: 36, height: 36 }}>
-                                                                                            {task.name.charAt(0)}
-                                                                                        </Avatar>
-                                                                                        <Box>
-                                                                                            <Typography variant="body2" fontWeight="500">
-                                                                                                {task.name}
-                                                                                            </Typography>
-                                                                                        </Box>
-                                                                                    </Stack>
-                                                                                    <Tooltip title={task.is_active ? "Active - Click to deactivate" : "Inactive - Click to activate"}>
-                                                                                        {/* <FormControlLabel
-                                                                                            control={
-                                                                                                <Switch
-                                                                                                    checked={task.is_active}
-                                                                                                    onChange={() => handleToggle(task)}
-                                                                                                    size="small"
-                                                                                                    color="success"
-                                                                                                />
-                                                                                            }
-                                                                                            label={
-                                                                                                <Chip
-                                                                                                    label={task.is_active ? "Active" : "Inactive"}
-                                                                                                    size="small"
-                                                                                                    color={task.is_active ? "success" : "error"}
-                                                                                                    variant="outlined"
-                                                                                                    sx={{ minWidth: 70 }}
-                                                                                                />
-                                                                                            }
-                                                                                            labelPlacement="start"
-                                                                                        /> */}
-                                                                                        {/* <Switch
-                                                                                            checked={task.is_active}
-                                                                                            onChange={() => handleToggle(task)}
-                                                                                        /> */}
-
-                                                                                        <CustomSwitch
-                                                                                            checked={task.is_active}
-                                                                                            onChange={() => handleToggle(task, "task")}
-                                                                                        />
-                                                                                    </Tooltip>
-                                                                                </Stack>
-                                                                            </Paper>
-                                                                        </Grid>
-                                                                    </Fade>
-                                                                ))}
-                                                            </Grid>
-                                                        </Card>
-                                                    </Grid>
-                                                )
-                                            }
-
-                                        </Grid>
-
-                                    </Grid>
-
-                                    {/* Right Column - Team Management */}
-
-                                    {
-                                        !isCreateMode && (
-                                            <Grid size={{ xs: 12, lg: 4 }}>
-                                                <Stack spacing={3}>
-                                                    {/* Assign User Card */}
-                                                    <Card elevation={1} sx={{ borderRadius: 2 }}>
-                                                        <CardContent>
-                                                            <Typography variant="h6" fontWeight="600" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                                <PersonAddIcon color="primary" />
-                                                                Assign Team Member
-                                                            </Typography>
-
-                                                            <Stack spacing={2}>
-                                                                {/* <TextField
-                                                                    select
-                                                                    fullWidth
-                                                                    label="Select Users"
-                                                                    value={selectedUsers} // now an array
-                                                                    // onChange={(e) => setSelectedUsers(e.target.value)}
-                                                                    onChange={(e) => setSelectedUsers(e.target.value as unknown as string[])}
-
-                                                                    size="small"
-                                                                    SelectProps={{
-                                                                        multiple: true, // allow multiple selections
-                                                                        renderValue: (selected:any) => selected
-                                                                            .map((val:any) => {
-                                                                                const emp = allEmployees.find((emp) => emp.value === val);
-                                                                                return emp ? emp.label : val;
-                                                                            })
-                                                                            .join(", "),
-                                                                    }}
-                                                                >
-                                                                    {allEmployees.map((employee) => {
-                                                                        const isSelected = selectedUsers.includes(employee.value);
-
-                                                                        return (
-                                                                            <MenuItem key={employee.value} value={employee.value}
-                                                                                sx={{
-                                                                                    backgroundColor: isSelected ? "rgba(3, 51, 124, 0.2) !important" : "transparent", // light blue
-                                                                                    "&:hover": {
-                                                                                        backgroundColor: isSelected
-                                                                                            ? "rgba(3, 51, 124, 0.2)" // slightly darker on hover
-                                                                                            : "rgba(0, 0, 0, 0.1)", // light hover for unselected
-                                                                                    },
-                                                                                }}
-
-                                                                            >
-                                                                                <Stack direction="row" alignItems="center" spacing={1}>
-                                                                                    <Avatar sx={{ width: 24, height: 24, fontSize: 12 }}>
-                                                                                        {employee.avatar}
-                                                                                    </Avatar>
-                                                                                    <Box>
-                                                                                        <Typography variant="body2">{employee.label}</Typography>
-                                                                                        <Typography variant="caption" color="text.secondary">
-                                                                                            {employee.role}
-                                                                                        </Typography>
-                                                                                    </Box>
-                                                                                </Stack>
-                                                                            </MenuItem>
-                                                                        )
-                                                                    })}
-                                                                </TextField> */}
-
-                                                                <MultiSelect
-                                                                    label="Users"
-                                                                    options={allEmployees}
-                                                                    value={selectedUsers}
-                                                                    onChange={setSelectedUsers}
-                                                                    selectAllByDefault={false}
-                                                                />
-
-
-                                                                <Button
-                                                                    onClick={() => assignUser(selectedUsers)}
-                                                                    disabled={!selectedUsers || isAssigning}
-                                                                    variant="primary"
-                                                                    // startIcon={isAssigning ? <CircularProgress size={20} /> : <AddIcon />}
-                                                                    fullWidth
-                                                                >
-                                                                    {isAssigning ? 'Assigning...' : 'Assign User'}
-                                                                </Button>
-                                                            </Stack>
-                                                        </CardContent>
-                                                    </Card>
-
-                                                    {/* Team Members Card */}
-                                                    <Card elevation={1} sx={{ borderRadius: 2 }} >
-                                                        <CardContent>
-                                                            <Typography variant="h6" fontWeight="600" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                                <GroupsIcon color="primary" />
-                                                                Team Members
-                                                                <Chip
-                                                                    label={assignedEmployees.length}
-                                                                    size="small"
-                                                                    color="primary"
-                                                                    variant="outlined"
-                                                                />
-                                                            </Typography>
-
-                                                            {assignedEmployees.length === 0 ? (
-                                                                <Box sx={{ textAlign: 'center', py: 4 }}>
-                                                                    <GroupsIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
-                                                                    <Typography color="text.secondary">
-                                                                        No team members assigned yet
-                                                                    </Typography>
-                                                                </Box>
-                                                            ) : (
-                                                                <Stack spacing={1}>
-                                                                    <Grid container spacing={2}>
-                                                                        {assignedEmployees.map((employee) => (
-                                                                            <Grid size={{ xs: 12, md: 6, lg: 12 }}>
-                                                                                <Fade in key={employee.code}>
-                                                                                    <Paper
-                                                                                        variant="outlined"
-                                                                                        sx={{
-                                                                                            p: 2,
-                                                                                            borderRadius: 1,
-                                                                                            bgcolor: employee.is_active
-                                                                                                ? alpha(theme.palette.success.main, 0.05)
-                                                                                                : alpha(theme.palette.error.main, 0.05)
-                                                                                        }}
-                                                                                    >
-                                                                                        <Stack direction="row" alignItems="center" justifyContent="space-between">
-                                                                                            <Stack direction="row" alignItems="center" spacing={1.5}>
-                                                                                                <Avatar sx={{ width: 36, height: 36 }}>
-                                                                                                    {employee.name.charAt(0)}
-                                                                                                </Avatar>
-                                                                                                <Box>
-                                                                                                    <Typography variant="body2" fontWeight="500">
-                                                                                                        {employee.name}
-                                                                                                    </Typography>
-                                                                                                    <Typography variant="caption" color="text.secondary">
-                                                                                                        {employee.role || 'Team Member'}
-                                                                                                    </Typography>
-                                                                                                </Box>
-                                                                                            </Stack>
-                                                                                            <Tooltip title={employee.is_active ? "Active - Click to deactivate" : "Inactive - Click to activate"}>
-                                                                                                <CustomSwitch
-                                                                                                    checked={employee.is_active}
-                                                                                                    onChange={() => handleToggle(employee)}
-                                                                                                />
-                                                                                            </Tooltip>
-                                                                                        </Stack>
-                                                                                    </Paper>
-                                                                                </Fade>
-                                                                            </Grid>
-                                                                        ))}
-                                                                    </Grid>
-                                                                </Stack>
-                                                            )}
-                                                        </CardContent>
-                                                    </Card>
-                                                </Stack>
-                                            </Grid>
-
-                                        )
-                                    }
-
-                                </Grid>
-
-                                <TaskCreateDialog
-                                    open={open}
-                                    onClose={() => setOpen(false)}
-                                    onCreate={handleCreateTask}
-                                />
-                            </Box>
-                        </LocalizationProvider>
-                    )
-            }
-        </>
-
+        toast.success("Project updated");
+        setEditing(false);
+        setSubmitAttempted(false);
+        await loadProject();
+      }
+    } catch (error) {
+      logError(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAssign = async () => {
+    if (pendingMembers.length === 0 || isNew) return;
+    setAssigning(true);
+    try {
+      const response = await apiService.postMethod(
+        API_ENDPOINTS.MANAGE_USER_PROJECT,
+        { user_code: pendingMembers, project_code: id, action: "assign" },
+      );
+      toast.success(response.data?.message || "Team updated");
+      setPendingMembers([]);
+      await loadProject();
+    } catch (error) {
+      logError(error);
+      toast.error("Could not assign those users");
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleMemberToggle = async (member: Member) => {
+    if (isNew) return;
+    // Optimistic flip, reverted below if the request fails.
+    const next = !member.is_active;
+    setMembers((previous) =>
+      previous.map((row) =>
+        row.code === member.code ? { ...row, is_active: next } : row,
+      ),
     );
+    try {
+      await apiService.postMethod(API_ENDPOINTS.MANAGE_USER_PROJECT, {
+        user_code: [member.code],
+        project_code: id,
+        is_active: next,
+        action: "status_change",
+      });
+    } catch (error) {
+      logError(error);
+      toast.error(`Could not update ${member.name}`);
+      setMembers((previous) =>
+        previous.map((row) =>
+          row.code === member.code
+            ? { ...row, is_active: member.is_active }
+            : row,
+        ),
+      );
+    }
+  };
+
+  const handleTaskToggle = async (task: Task) => {
+    if (isNew) return;
+    // Optimistic flip, reverted below if the request fails.
+    const next = !task.is_active;
+    setTasks((previous) =>
+      previous.map((row) =>
+        row.code === task.code ? { ...row, is_active: next } : row,
+      ),
+    );
+    try {
+      await apiService.putMethod(API_ENDPOINTS.UPDATE_TASK, {
+        task_code: task.code,
+        is_active: next,
+      });
+    } catch (error) {
+      logError(error);
+      toast.error(`Could not update ${task.name}`);
+      setTasks((previous) =>
+        previous.map((row) =>
+          row.code === task.code
+            ? { ...row, is_active: task.is_active }
+            : row,
+        ),
+      );
+    }
+  };
+
+  const handleCreateTask = async () => {
+    const name = taskName.trim();
+    if (!name || isNew) return;
+    setCreatingTask(true);
+    try {
+      const response = await apiService.postMethod(API_ENDPOINTS.CREATE_TASK, {
+        name,
+        description: taskDescription.trim(),
+        project_code: id,
+      });
+      if (response.data?.status === "error") {
+        toast.error(response.data.message || "Could not create the task");
+        return;
+      }
+      toast.success("Task added");
+      setTaskOpen(false);
+      setTaskName("");
+      setTaskDescription("");
+      await loadProject();
+    } catch (error) {
+      logError(error);
+    } finally {
+      setCreatingTask(false);
+    }
+  };
+
+  const activeMembers = members.filter((member) => member.is_active).length;
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <button
+          type="button"
+          className={styles.back}
+          onClick={() => navigate("/projects")}
+          aria-label="Back to projects"
+        >
+          <LuArrowLeft size={16} />
+        </button>
+
+        <div className={styles.headText}>
+          <h1 className={styles.title}>
+            {isNew ? "New project" : values.name || "Project"}
+          </h1>
+          <p className={styles.subtitle}>
+            {isNew
+              ? "Create the project first, then assign a team and add tasks."
+              : `${activeMembers} active member${activeMembers === 1 ? "" : "s"} · ${tasks.length} task${tasks.length === 1 ? "" : "s"}`}
+          </p>
+        </div>
+
+        {!isNew && !editing && (
+          <Button
+            variant="secondary"
+            label="Edit"
+            leftIcon={<LuPencil size={14} />}
+            onClick={() => setEditing(true)}
+            sx={{ fontSize: "12px", padding: "9px 14px" }}
+          />
+        )}
+      </header>
+
+      {/* Two columns once the project exists: details on the left, team and
+          tasks on the right. Create mode has neither, so it stays single. */}
+      <div className={`${styles.layout} ${isNew ? "" : styles.layoutSplit}`}>
+        <div className={styles.column}>
+          <FormSection
+            title="Project details"
+            description="Name, owner and the window people can log time against."
+            icon={LuFolderKanban}
+          >
+            <TextField
+              label="Project name"
+              value={values.name}
+              onChange={(value) => setField("name", value)}
+              onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+              placeholder="e.g. Veltrix VMS"
+              error={showError("name")}
+              required
+              readOnly={readOnly}
+              disabled={loading || saving}
+              maxLength={100}
+            />
+            <Select
+              label="Manager"
+              value={values.manager_code}
+              onChange={(value) => setField("manager_code", value)}
+              options={managers}
+              placeholder={managers.length ? "Select a manager" : "Loading…"}
+              hint="Managers and admins can approve this project's timesheets."
+              readOnly={readOnly}
+              disabled={loading || saving || managers.length === 0}
+            />
+            <DatePicker
+              label="Start date"
+              value={values.start_date}
+              onChange={(value) => {
+                setField("start_date", value);
+                setTouched((t) => ({ ...t, start_date: true }));
+              }}
+              max={values.end_date}
+              error={showError("start_date")}
+              readOnly={readOnly}
+              disabled={loading || saving}
+            />
+            <DatePicker
+              label="End date"
+              value={values.end_date}
+              onChange={(value) => {
+                setField("end_date", value);
+                setTouched((t) => ({ ...t, end_date: true }));
+              }}
+              min={values.start_date}
+              error={showError("end_date")}
+              readOnly={readOnly}
+              disabled={loading || saving}
+              align="right"
+            />
+            <Toggle
+              label="Project status"
+              checked={values.active}
+              onChange={(value) => setField("active", value)}
+              hint="Inactive projects stop accepting new time entries."
+              readOnly={readOnly}
+              disabled={loading || saving}
+            />
+          </FormSection>
+
+          <FormSection
+            title="Description"
+            description="Context for whoever logs time here."
+            icon={LuListChecks}
+            single
+          >
+            <TextArea
+              label="Description"
+              value={values.description}
+              onChange={(value) => setField("description", value)}
+              placeholder="What is this project about?"
+              rows={4}
+              readOnly={readOnly}
+              disabled={loading || saving}
+              maxLength={2000}
+            />
+          </FormSection>
+
+          {editing && (
+            <div className={styles.actions}>
+              <div className={styles.actionsButtons}>
+                <Button
+                  variant="tertiary"
+                  label="Cancel"
+                  onClick={() => {
+                    if (isNew) navigate("/projects");
+                    else {
+                      setEditing(false);
+                      setSubmitAttempted(false);
+                      void loadProject();
+                    }
+                  }}
+                  disabled={saving}
+                  sx={{ fontSize: "13px", padding: "10px 16px" }}
+                />
+                <Button
+                  variant="primary"
+                  label={saving ? "Saving…" : isNew ? "Create project" : "Save changes"}
+                  leftIcon={<LuSave size={14} />}
+                  onClick={handleSave}
+                  disabled={saving || loading}
+                  sx={{ fontSize: "13px", padding: "10px 18px" }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Team and tasks need a project_code, so they only exist once saved. */}
+          {isNew && (
+            <p className={styles.deferred}>
+              Team assignment and tasks become available once the project is
+              created.
+            </p>
+          )}
+
+          {!isNew && (
+            <FormSection
+              title="Tasks"
+              description="What people pick when logging hours on this project."
+              icon={LuListChecks}
+              single
+              action={
+                <Button
+                  variant="secondary"
+                  label="Add task"
+                  leftIcon={<LuPlus size={14} />}
+                  onClick={() => setTaskOpen(true)}
+                  sx={{ fontSize: "12px", padding: "8px 13px" }}
+                />
+              }
+            >
+              {tasks.length === 0 ? (
+                <p className={styles.empty}>
+                  No tasks yet. People need at least one to log time.
+                </p>
+              ) : (
+                <ul className={styles.taskList}>
+                  {tasks.map((task) => (
+                    <li key={task.code} className={styles.taskRow}>
+                      <span className={styles.taskText}>
+                        <span className={styles.taskName}>{task.name}</span>
+                        <span className={styles.taskDesc}>
+                          {task.description?.trim() || "No description"}
+                        </span>
+                      </span>
+                      <span
+                        className={`${styles.memberState} ${
+                          task.is_active ? styles.stateOn : styles.stateOff
+                        }`}
+                      >
+                        {task.is_active ? "Active" : "Disabled"}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={task.is_active}
+                        aria-label={`Toggle ${task.name}`}
+                        title={
+                          task.is_active
+                            ? "Disable: hides it from the task picker"
+                            : "Enable: people can log time against it again"
+                        }
+                        className={`${styles.switch} ${
+                          task.is_active ? styles.switchOn : ""
+                        }`}
+                        onClick={() => handleTaskToggle(task)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </FormSection>
+          )}
+          </div>
+
+        {!isNew && (
+          <div className={`${styles.column} ${styles.columnSticky}`}>
+            <FormSection
+              title="Team"
+              description={
+                members.length === 0
+                  ? "Only assigned people can log time against this project."
+                  : `${activeMembers} of ${members.length} active. Only assigned people can log time here.`
+              }
+              icon={LuUsers}
+              single
+            >
+              <div className={styles.assignRow}>
+                <MultiSelect
+                  label="Add members"
+                  options={assignable}
+                  value={pendingMembers}
+                  onChange={setPendingMembers}
+                  placeholder={
+                    assignable.length ? "Pick people to add" : "Everyone is assigned"
+                  }
+                  disabled={assigning || assignable.length === 0}
+                />
+                <Button
+                  variant="primary"
+                  label={assigning ? "Adding…" : "Add to project"}
+                  leftIcon={<LuPlus size={14} />}
+                  onClick={handleAssign}
+                  disabled={assigning || pendingMembers.length === 0}
+                  sx={{ fontSize: "12px", padding: "11px 16px" }}
+                />
+              </div>
+
+              {members.length === 0 ? (
+                <p className={styles.empty}>Nobody is assigned yet.</p>
+              ) : (
+                <ul className={styles.memberList}>
+                  {members.map((member) => (
+                    <li key={member.code} className={styles.memberRow}>
+                      <span
+                        className={styles.avatar}
+                        style={{ background: avatarColor(member.name) }}
+                        aria-hidden
+                      >
+                        {initials(member.name)}
+                      </span>
+                      <span className={styles.memberName}>{member.name}</span>
+                      <span
+                        className={`${styles.memberState} ${
+                          member.is_active ? styles.stateOn : styles.stateOff
+                        }`}
+                      >
+                        {member.is_active ? "Active" : "Paused"}
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={member.is_active}
+                        aria-label={`Toggle ${member.name}`}
+                        className={`${styles.switch} ${
+                          member.is_active ? styles.switchOn : ""
+                        }`}
+                        onClick={() => handleMemberToggle(member)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </FormSection>
+
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={taskOpen}
+        title="Add task"
+        subtitle={values.name ? `For ${values.name}` : undefined}
+        onClose={() => setTaskOpen(false)}
+        busy={creatingTask}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              label="Cancel"
+              onClick={() => setTaskOpen(false)}
+              disabled={creatingTask}
+            />
+            <Button
+              variant="primary"
+              label={creatingTask ? "Adding…" : "Add task"}
+              onClick={handleCreateTask}
+              disabled={creatingTask || taskName.trim().length < 2}
+            />
+          </>
+        }
+      >
+        <div className={styles.modalBody}>
+          <TextField
+            label="Task name"
+            value={taskName}
+            onChange={setTaskName}
+            placeholder="e.g. Code review"
+            required
+            disabled={creatingTask}
+            maxLength={100}
+            hint="At least 2 characters."
+          />
+          <TextArea
+            label="Description"
+            value={taskDescription}
+            onChange={setTaskDescription}
+            placeholder="Optional"
+            rows={3}
+            disabled={creatingTask}
+            maxLength={500}
+          />
+        </div>
+      </Modal>
+    </div>
+  );
+};
+
+const logError = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    console.error("Project form error:", error.response?.data ?? error.message);
+  } else {
+    console.error("Unexpected project form error:", error);
+  }
 };
 
 export default CreateProjectScreen;

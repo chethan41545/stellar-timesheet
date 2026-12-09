@@ -1,450 +1,379 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-    Box,
-    Card,
-    CardContent,
-    Typography,
-    Chip,
-    Stack,
-    Divider,
-    IconButton,
-    Grid,
-    Avatar,
-    alpha,
-    useTheme,
-    Paper,
-} from "@mui/material";
-import {
-    CalendarToday,
-    EventAvailable,
-} from "@mui/icons-material";
-import GridViewIcon from "@mui/icons-material/GridView";
-import ViewListIcon from "@mui/icons-material/ViewList";
+  LuCirclePause,
+  LuFolderKanban,
+  LuListChecks,
+  LuPlus,
+  LuSquareCheckBig,
+} from "react-icons/lu";
+import axios from "axios";
+
 import apiService from "../services/apiService";
 import { API_ENDPOINTS } from "../constants/apiUrls";
-import axios from "axios";
-import { useNavigate } from "react-router-dom";
-import CustomSkeleton from "../shared/CustomSkeleton/CustomSkeleton";
 import Button from "../shared/Button/Button";
-import CustomTable from "../shared/CustomTable/CustomTable";
-import SearchField from "../shared/SearchField/SearchField";
+import "../shared/ui/theme.css";
+import FilterShell from "../shared/ui/FilterShell/FilterShell";
+import MultiSelect from "../shared/ui/MultiSelect/MultiSelect";
+import Select from "../shared/ui/Select/Select";
+import SearchInput from "../shared/ui/SearchInput/SearchInput";
+import DataTable, { type Column, type Sort } from "../shared/ui/DataTable/DataTable";
+import MetricCard from "../shared/ui/MetricCard/MetricCard";
+import { avatarColor, initials } from "../shared/ui/avatar";
+import { useFilters } from "../shared/ui/useFilters";
+import type { SelectOption } from "../shared/ui/types";
+import styles from "./Projects.module.css";
+
+type ProjectRow = {
+  code: string;
+  name: string;
+  description: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  active: boolean;
+  manager_name: string | null;
+  manager_code: string | null;
+  task_count: number;
+  member_count: number;
+};
+
+type ProjectFilters = {
+  search: string;
+  managers: string[];
+  status: string;
+};
+
+/* The API takes one status, with an empty string meaning both. Modelling that
+   as an explicit option is what a MultiSelect could not express: picking its
+   "Select all" produced an array, and the handler collapsed it to whichever
+   value happened to be last. */
+const STATUS_OPTIONS: SelectOption[] = [
+  { value: "", label: "Active and inactive" },
+  { value: "active", label: "Active only" },
+  { value: "inactive", label: "Inactive only" },
+];
+
+const DEFAULTS: ProjectFilters = { search: "", managers: [], status: "" };
 
 const Projects = () => {
+  const navigate = useNavigate();
 
-    const navigate = useNavigate();
+  const [rows, setRows] = useState<ProjectRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [sort, setSort] = useState<Sort>({ by: "name", direction: "asc" });
 
-    const [projects, setProjects] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [mode, setMode] = useState('list');
+  const [managerOptions, setManagerOptions] = useState<SelectOption[]>([]);
+  const [summary, setSummary] = useState({
+    total: 0,
+    active: 0,
+    inactive: 0,
+    tasks: 0,
+  });
 
-    const [_page, setPage] = useState(1);
+  const filters = useFilters<ProjectFilters>("projects:list", DEFAULTS);
+  const { applied } = filters;
 
-    const [sortBy, setSortBy] = useState('name');
-    const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
-
-    const handleSortChange = (sb: any, sd: 'asc' | 'desc') => {
-        setSortBy(sb);
-        setSortDirection(sd);
+  useEffect(() => {
+    let cancelled = false;
+    apiService
+      .postMethod(API_ENDPOINTS.GET_USER_LIST, { variant: "manager" })
+      .then((response) => {
+        if (cancelled) return;
+        setManagerOptions(
+          (response.data?.data ?? []).map(
+            (user: { name: string; code: string }) => ({
+              label: user.name,
+              value: user.code,
+            }),
+          ),
+        );
+      })
+      .catch(logError);
+    return () => {
+      cancelled = true;
     };
+  }, []);
 
+  /** Unfiltered totals for the metric strip, independent of the table page. */
+  const loadSummary = useCallback(async () => {
+    try {
+      const response = await apiService.getMethodParams(
+        API_ENDPOINTS.PROJECT_LIST,
+        { variant: "all" },
+      );
+      const all: ProjectRow[] = response.data?.data ?? [];
+      setSummary({
+        total: all.length,
+        active: all.filter((project) => project.active).length,
+        inactive: all.filter((project) => !project.active).length,
+        tasks: all.reduce((sum, project) => sum + (project.task_count ?? 0), 0),
+      });
+    } catch (error) {
+      logError(error);
+    }
+  }, []);
 
-    const theme = useTheme();
+  useEffect(() => {
+    void loadSummary();
+  }, [loadSummary]);
 
-    // const handleSearch = (event: any) => {
-    //     setSearchQuery(event.target.value);
-    // };
-
-    const ALL_COLUMNS: any[] = [
-
+  const fetchProjects = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await apiService.getMethodParams(
+        API_ENDPOINTS.PROJECT_LIST,
         {
-            id: 'code',
-            label: 'Name',
-            width: '100px',
-            visibleFor: ['all'],
-            // sortable: true,
-            format: (_value: string, row: any) => {
-                return (
-                    <Typography
-                        sx={{
-                            cursor: 'pointer',
-                            '&:hover': { textDecoration: 'underline', color: 'primary.main' },
-                        }}
-                        onClick={() => {
-                            navigate(`/projects/${row.code}`);
-                        }}
-                    >
-                        {row.name}
-                    </Typography>
-
-
-                )
-            }
+          variant: "paginated",
+          page,
+          per_page: pageSize,
+          search: applied.search.trim(),
+          managers: applied.managers,
+          status: applied.status,
+          sort_by: sort.by,
+          sort_direction: sort.direction,
         },
-        {
-            id: 'name',
-            label: 'Name',
-            width: '100px',
-            visibleFor: ['all'],
-            truncateWithEllipsis: false
-        },
-        {
-            id: 'active',
-            label: 'Status',
-            width: '100px',
-            visibleFor: ['all'],
-            truncateWithEllipsis: false,
-            format: (_value: string, row: any) => {
-                return (
-                    <Typography
-                        variant="body2"
-                    // sx={{
-                    //     color: row.is_active
-                    //         ? theme.palette.success.main
-                    //         : theme.palette.error.main,
-                    //     fontWeight: 500,
-                    // }}
-                    >
-                        {row.active ? "Active" : "Inactive"}
-                    </Typography>
+      );
+      const payload = response.data?.data ?? {};
+      setRows(payload.projects ?? []);
+      setTotal(payload.meta?.total ?? 0);
+    } catch (error) {
+      logError(error);
+      setRows([]);
+      setTotal(0);
+    } finally {
+      setLoading(false);
+    }
+  }, [applied, page, pageSize, sort]);
 
-                )
-            }
-        },
+  useEffect(() => {
+    void fetchProjects();
+  }, [fetchProjects]);
 
-        {
-            id: 'description',
-            label: 'Description',
-            width: '100px',
-            visibleFor: ['all'],
-            truncateWithEllipsis: true
-        }
-    ]
+  // A new filter set invalidates the current page position.
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    setPage(1);
+  }, [applied]);
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const response = await apiService.getMethod(API_ENDPOINTS.PROJECT_LIST);
-            setProjects(response.data.data);
-        } catch (error) {
-            if (axios.isAxiosError(error)) {
-                console.error("API Error:", error.response?.data);
-            } else {
-                console.error(error);
-            }
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    // const getPriorityColor = (priority) => {
-    //     switch (priority.toLowerCase()) {
-    //         case 'high': return theme.palette.error.main;
-    //         case 'medium': return theme.palette.warning.main;
-    //         case 'low': return theme.palette.success.main;
-    //         default: return theme.palette.grey[500];
-    //     }
-    // };
-
-    useEffect(() => {
-        fetchData()
-    }, [])
-
-
-    // const calculateDaysRemaining = (endDate) => {
-    //     const end = new Date(endDate);
-    //     const today = new Date();
-    //     const diffTime = end - today;
-    //     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    //     return diffDays > 0 ? `${diffDays} days left` : 'Completed';
-    // };
-
-    return (
-        <Box
-            sx={{
-                minHeight: "100vh"
-            }}
-        >
-
-            <Paper
-                elevation={0}
-                sx={{
-                    // mb: 3,
-                    borderRadius: 3,
-                }}
+  const columns = useMemo<Column<ProjectRow>[]>(
+    () => [
+      {
+        id: "name",
+        label: "Project",
+        width: "300px",
+        sortable: true,
+        render: (row) => (
+          <div className={styles.project}>
+            <a className={styles.projectName} href={`/projects/${row.code}`}>
+              {row.name}
+            </a>
+            <span
+              className={styles.projectDesc}
+              title={row.description ?? undefined}
             >
-                <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems="center">
-                    {/* Search */}
-                    {/* <Paper
-                        component="form"
-                        sx={{
-                            p: '2px 4px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            width: { xs: '100%', md: 400 },
-                            borderRadius: 2,
-                            // border: `1px solid ${alpha(theme.palette.divider, 0.2)}`,
-                        }}
-                    >
-                        <IconButton sx={{ p: '10px' }} aria-label="search">
-                            <Search />
-                        </IconButton>
-                        <InputBase
-                            sx={{ ml: 1, flex: 1 }}
-                            placeholder="Search users by name or email"
-                            value={searchQuery}
-                            onChange={handleSearch}
-                        />
-                    </Paper> */}
+              {row.description?.trim() || "No description"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        id: "manager_name",
+        label: "Manager",
+        width: "210px",
+        sortable: true,
+        render: (row) =>
+          row.manager_name ? (
+            <span className={styles.person}>
+              <span
+                className={styles.avatar}
+                style={{ background: avatarColor(row.manager_name) }}
+                aria-hidden
+              >
+                {initials(row.manager_name)}
+              </span>
+              <span className={styles.personName}>{row.manager_name}</span>
+            </span>
+          ) : (
+            <span className={styles.muted}>Unassigned</span>
+          ),
+      },
+      {
+        id: "member_count",
+        label: "Team",
+        width: "95px",
+        align: "center",
+        render: (row) => (
+          <span className={styles.countTag}>{row.member_count ?? 0}</span>
+        ),
+      },
+      {
+        id: "task_count",
+        label: "Tasks",
+        width: "95px",
+        align: "center",
+        render: (row) => (
+          <span className={styles.countTag}>{row.task_count ?? 0}</span>
+        ),
+      },
+      {
+        id: "start_date",
+        label: "Timeline",
+        width: "230px",
+        sortable: true,
+        render: (row) => (
+          <span className={styles.timeline}>
+            {row.start_date ?? "—"}
+            <span className={styles.timelineArrow}>→</span>
+            {row.end_date ?? "Open ended"}
+          </span>
+        ),
+      },
+      {
+        id: "active",
+        label: "Status",
+        width: "125px",
+        sortable: true,
+        render: (row) => (
+          <span
+            className={`${styles.statusTag} ${
+              row.active ? styles.statusOn : styles.statusOff
+            }`}
+          >
+            <span className={styles.statusDot} aria-hidden />
+            {row.active ? "Active" : "Inactive"}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
 
-                    <Box minWidth="180px">
-                        <SearchField
-                            // sx={{ ml: 1, flex: 1 }}
-                            name="searchProjacr"
-                            placeholder="Search Project by name"
-                            value={searchQuery}
-                            // onChange={handleSearch}
-                            onChange={(v) => {
-                                setSearchQuery(v);
-                                setPage(1);
-                            }}
-                        />
-                    </Box>
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.title}>Projects</h1>
+          <p className={styles.subtitle}>
+            Set up projects, assign a manager and team, and define the tasks
+            people log time against.
+          </p>
+        </div>
+        <Button
+          variant="primary"
+          label="New project"
+          leftIcon={<LuPlus size={15} />}
+          onClick={() => navigate("/projects/create")}
+          sx={{ fontSize: "13px", padding: "10px 18px" }}
+        />
+      </header>
 
+      <div className={styles.metrics}>
+        <MetricCard
+          label="Total projects"
+          value={summary.total}
+          hint="In this organisation"
+          icon={LuFolderKanban}
+          accent="#1f4d87"
+        />
+        <MetricCard
+          label="Active"
+          value={summary.active}
+          hint="Accepting time"
+          icon={LuSquareCheckBig}
+          accent="#16c172"
+          share={summary.total > 0 ? summary.active / summary.total : undefined}
+        />
+        <MetricCard
+          label="Inactive"
+          value={summary.inactive}
+          hint="Closed to new entries"
+          icon={LuCirclePause}
+          accent="#ff5c7a"
+          share={
+            summary.total > 0 ? summary.inactive / summary.total : undefined
+          }
+        />
+        <MetricCard
+          label="Tasks defined"
+          value={summary.tasks}
+          hint="Across all projects"
+          icon={LuListChecks}
+          accent="#7c5cff"
+        />
+      </div>
 
+      <FilterShell
+        isDirty={filters.isDirty}
+        canApply={filters.canApply}
+        busy={loading}
+        onApply={filters.apply}
+        onReset={filters.reset}
+      >
+        <SearchInput
+          label="Search"
+          value={filters.draft.search}
+          onChange={(value) => filters.setField("search", value)}
+          onSubmit={filters.apply}
+          placeholder="Name or description"
+        />
+        <MultiSelect
+          label="Manager"
+          options={managerOptions}
+          value={filters.draft.managers}
+          onChange={(value) => filters.setField("managers", value)}
+          placeholder="All managers"
+        />
+        <Select
+          label="Status"
+          options={STATUS_OPTIONS}
+          value={filters.draft.status}
+          onChange={(value) => filters.setField("status", value)}
+          searchThreshold={99}
+        />
+      </FilterShell>
 
-                    {/* Refresh Button */}
-                    {/* <Button
-                        variant="secondary"
-                        onClick={() => fetchData()}
-                    >
-                        Refresh
-                    </Button> */}
+      <DataTable<ProjectRow>
+        title="All projects"
+        meta={
+          loading
+            ? "Loading…"
+            : `${total.toLocaleString()} project${total === 1 ? "" : "s"}`
+        }
+        columns={columns}
+        rows={rows}
+        rowKey={(row) => row.code}
+        loading={loading}
+        emptyTitle="No projects match these filters"
+        emptyHint="Clear the manager or status filter, or search for a different name."
+        sort={sort}
+        onSortChange={setSort}
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        minWidth={1060}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
+      />
+    </div>
+  );
+};
 
-                    <Button
-                        variant="primary"
-                        label="Create"
-                        onClick={() => navigate("/projects/create")}
-                    />
-                </Stack>
-            </Paper>
-
-            <Box display={'flex'} justifyContent={'flex-end'} px={2} pb={2}>
-                <IconButton
-                    color={mode === "grid" ? "primary" : "default"}
-                    onClick={() => setMode("grid")}
-                >
-                    <GridViewIcon />
-                </IconButton>
-
-                <IconButton
-                    color={mode === "list" ? "primary" : "default"}
-                    onClick={() => setMode("list")}
-                >
-                    <ViewListIcon />
-                </IconButton>
-            </Box>
-
-            {
-                loading ? (
-                    //     <Grid container spacing={3}>
-                    //     {[1, 2, 3,4].map((item) => (
-                    //         <Grid size={{ xs: 12, sm: 6, md: 4, lg:3}} key={item}>
-                    //             <CustomSkeleton height={250} />
-                    //         </Grid>
-                    //     ))}
-                    // </Grid>
-
-                    <CustomSkeleton height={300} />
-
-                )
-                    : (
-                        <>
-                            {
-                                (mode === "grid") ? (
-                                    <Grid container spacing={3}>
-                                        {projects.map((project: any) => (
-                                            <Grid size={{ xs: 12, sm: 6, md: 4, lg: 3 }} key={project.code}>
-                                                <Card
-                                                    elevation={0}
-                                                    sx={{
-                                                        height: '100%',
-                                                        borderRadius: 3,
-                                                        border: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-                                                        transition: 'all 0.3s ease-in-out',
-                                                        '&:hover': {
-                                                            transform: 'translateY(-4px)',
-                                                            boxShadow: theme.shadows[8],
-                                                            borderColor: alpha(theme.palette.primary.main, 0.3),
-                                                        },
-                                                    }}
-                                                    onClick={() => navigate(`/projects/${project.code}`)}
-
-
-                                                >
-                                                    <CardContent sx={{ p: 3 }} >
-                                                        {/* Project Header */}
-                                                        <Stack
-                                                            direction="row"
-                                                            justifyContent="space-between"
-                                                            alignItems="flex-start"
-                                                            spacing={2}
-                                                        >
-                                                            <Box sx={{ flex: 1 }}>
-                                                                <Stack direction="row" alignItems="center" spacing={1} mb={1}>
-                                                                    <Avatar
-                                                                        sx={{
-                                                                            width: 40,
-                                                                            height: 40,
-                                                                            bgcolor: alpha(theme.palette.primary.main, 0.1),
-                                                                            color: theme.palette.primary.main,
-                                                                            fontWeight: 600,
-                                                                        }}
-                                                                    >
-                                                                        {project.name.charAt(0)}
-                                                                    </Avatar>
-                                                                    <Box display={'flex'} justifyContent={'center'}>
-                                                                        <Typography variant="h6" fontWeight={600}>
-                                                                            {project.name}
-                                                                        </Typography>
-                                                                    </Box>
-                                                                </Stack>
-                                                            </Box>
-                                                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                                                <Chip
-                                                                    label={project.active ? "Active" : "Completed"}
-                                                                    size="small"
-                                                                    sx={{
-                                                                        bgcolor: project.active
-                                                                            ? alpha(theme.palette.success.main, 0.1)
-                                                                            : alpha(theme.palette.grey[500], 0.1),
-                                                                        color: project.active
-                                                                            ? theme.palette.success.main
-                                                                            : theme.palette.grey[600],
-                                                                        fontWeight: 600,
-                                                                    }}
-                                                                />
-                                                            </Stack>
-                                                        </Stack>
-
-                                                        {/* Project Description */}
-                                                        <Typography
-                                                            variant="body2"
-                                                            color="text.secondary"
-                                                            sx={{
-                                                                mt: 2,
-                                                                mb: 3,
-                                                                lineHeight: 1.6,
-                                                            }}
-                                                        >
-                                                            {project.description}
-                                                        </Typography>
-
-
-                                                        <Divider sx={{ my: 2 }} />
-
-                                                        {/* Project Details */}
-                                                        <Grid container spacing={2}>
-                                                            <Grid size={{ xs: 6 }}>
-                                                                <Stack spacing={1}>
-                                                                    <Stack direction="row" alignItems="center" spacing={1}>
-                                                                        <CalendarToday sx={{ fontSize: 16, color: 'text.secondary' }} />
-                                                                        <Typography variant="caption" fontWeight={500}>
-                                                                            Start Date
-                                                                        </Typography>
-                                                                    </Stack>
-                                                                    <Typography variant="body2" fontWeight={600}>
-                                                                        {project.start_date}
-                                                                    </Typography>
-                                                                </Stack>
-                                                            </Grid>
-                                                            <Grid size={{ xs: 6 }}>
-                                                                <Stack spacing={1}>
-                                                                    <Stack direction="row" alignItems="center" spacing={1}>
-                                                                        <EventAvailable sx={{ fontSize: 16, color: 'text.secondary' }} />
-                                                                        <Typography variant="caption" fontWeight={500}>
-                                                                            End Date
-                                                                        </Typography>
-                                                                    </Stack>
-                                                                    <Typography variant="body2" fontWeight={600}>
-                                                                        {project.end_date}
-                                                                    </Typography>
-                                                                </Stack>
-                                                            </Grid>
-                                                        </Grid>
-
-
-                                                    </CardContent>
-                                                </Card>
-                                            </Grid>
-                                        ))}
-                                    </Grid>
-
-                                ) :
-                                    (
-                                        <CustomTable<any>
-                                            showPagination={false}
-                                            columns={ALL_COLUMNS}
-                                            data={projects}
-                                            defaultSortBy={sortBy}
-                                            defaultSortDirection={sortDirection}
-                                            onSortChange={handleSortChange}
-                                            rowPadding='10px 12px'
-                                        />
-
-                                    )
-                            }
-                        </>
-
-
-                    )
-            }
-
-
-
-
-            {/* Header */}
-            {/* <Paper
-                elevation={0}
-                sx={{
-                    p: 3,
-                    mb: 3,
-                    borderRadius: 3,
-                    background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-                    color: 'white',
-                }}
-            >
-                <Stack
-                    direction={{ xs: 'column', md: 'row' }}
-                    justifyContent="space-between"
-                    alignItems={{ xs: 'flex-start', md: 'center' }}
-                    spacing={2}
-                >
-                    <Box>
-                        <Typography variant="h4" fontWeight={700}>
-                            Projects
-                        </Typography>
-                        <Typography variant="body1" sx={{ opacity: 0.9, mt: 0.5 }}>
-                            {projects.filter(p => p.active).length} active projects • {projects.length} total
-                        </Typography>
-                    </Box>
-                    <Chip
-                        label={`${projects.filter(p => p.active).length} Active`}
-                        sx={{
-                            bgcolor: 'rgba(255, 255, 255, 0.2)',
-                            color: 'white',
-                            fontSize: '0.875rem',
-                            fontWeight: 600,
-                            px: 1,
-                        }}
-                    />
-                </Stack>
-            </Paper> */}
-
-            {/* Projects Grid */}
-
-        </Box>
-    );
+const logError = (error: unknown) => {
+  if (axios.isAxiosError(error)) {
+    console.error("Projects API error:", error.response?.data ?? error.message);
+  } else {
+    console.error("Unexpected projects error:", error);
+  }
 };
 
 export default Projects;
