@@ -19,7 +19,9 @@ export const API_ENDPOINTS = {
   HOLIDAY_LIST: "/timesheet/holiday/search",
 
   CREATE_USER:"/user/create-user",
-  UPDATE_USER:"",
+  UPDATE_USER:"/user/update-user",
+  // No delete endpoint exists. Deactivating via UPDATE_USER is the intended
+  // path, so timesheet history is preserved.
   DELETE_USER:"",
 
   PROJECT_REPORTS:"/reports/projects",
@@ -29,6 +31,7 @@ export const API_ENDPOINTS = {
   CREATE_PROJECT:"project/create-project",
   UPDATE_PROJECT:"project/update-project",
   CREATE_TASK:"project/create-task",
+  UPDATE_TASK:"project/update-task",
   MANAGE_USER_PROJECT :"user/manage-user-project",
   UN_ASSIGN_USER_PROJECT :"user/un-assign-project"
   // add other endpoints as needed

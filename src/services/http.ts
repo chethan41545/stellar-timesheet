@@ -36,6 +36,26 @@ const client = axios.create({
   baseURL: BASE_URL,
   headers: { "Content-Type": "application/json", Accept: "application/json" },
   timeout: 30_000,
+  /**
+   * Repeat the key for array params (managers=a&managers=b) instead of
+   * axios's default bracket form (managers[]=a). The Flask side parses query
+   * lists with webargs, which only reads repeated keys; the bracketed name
+   * arrives as an unknown field and the filter silently does nothing.
+   */
+  paramsSerializer: {
+    serialize: (params: Record<string, unknown>) => {
+      const search = new URLSearchParams();
+      Object.entries(params).forEach(([key, value]) => {
+        if (value === undefined || value === null) return;
+        if (Array.isArray(value)) {
+          value.forEach((item) => search.append(key, String(item)));
+        } else {
+          search.append(key, String(value));
+        }
+      });
+      return search.toString();
+    },
+  },
 });
 
 /* ---------- REQUEST interceptor ---------- */

@@ -25,7 +25,12 @@ const CommonLayout: React.FC = () => {
 
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+    // height rather than minHeight, so the shell is exactly the viewport and
+    // the page-content Box below is what actually scrolls. With minHeight the
+    // shell grew with its content and the window scrolled instead, which left
+    // that Box's overflow:'auto' as a scroll container that never scrolled.
+    // Anything using position:sticky inside it then had nothing to stick to.
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
       {/* Header - Fixed at top */}
       <Box position={"sticky"} top={0} zIndex={1000}>
         <Header
