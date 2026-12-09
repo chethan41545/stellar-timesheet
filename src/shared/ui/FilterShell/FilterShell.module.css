@@ -1,0 +1,127 @@
+.bar {
+    position: relative;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-lg);
+    box-shadow: var(--ui-shadow);
+    padding: 18px 20px;
+    margin-bottom: 22px;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.headIcon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: linear-gradient(135deg, var(--ui-navy-800), var(--ui-navy-600));
+    color: #fff;
+    box-shadow: var(--ui-shadow-accent);
+}
+
+.title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: var(--ui-ink);
+}
+
+.dirty {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--ui-pill);
+    background: rgba(245, 165, 36, 0.14);
+    color: #a9680a;
+    font-size: 11px;
+    font-weight: 700;
+    animation: fade 180ms var(--ui-ease);
+}
+
+.dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-amber);
+    animation: pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.35;
+    }
+}
+
+@keyframes fade {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.spacer {
+    flex: 1;
+}
+
+.headActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* The shared Button hardcodes the darker app-wide #002e71. This re-tints the
+   Apply action to the lightened UI ramp without touching the component for
+   other pages. Positional because the module's class names are hashed, and
+   Apply is always the last control in this group. */
+.headActions button:last-child:not(:disabled) {
+    background: var(--ui-navy-800);
+    box-shadow: var(--ui-shadow-accent);
+}
+
+.headActions button:last-child:not(:disabled):hover {
+    background: var(--ui-navy-700);
+}
+
+.grid {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: start;
+}
+
+@media (max-width: 640px) {
+    .bar {
+        padding: 16px 14px;
+    }
+
+    .head {
+        flex-wrap: wrap;
+    }
+
+    .headActions {
+        width: 100%;
+    }
+
+    .headActions>* {
+        flex: 1;
+    }
+}

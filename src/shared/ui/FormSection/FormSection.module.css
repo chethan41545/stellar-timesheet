@@ -1,0 +1,70 @@
+/* No overflow: hidden here. It clipped any dropdown panel opened by a control
+   inside the section, which is what cut off the role and manager selects.
+   The header rounds its own top corners instead, so the card still looks
+   clipped without creating a clipping context. */
+.section {
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-lg);
+    box-shadow: var(--ui-shadow-xs);
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 15px 18px;
+    border-bottom: 1px solid var(--ui-line);
+    background: var(--ui-navy-050);
+    border-radius: calc(var(--ui-radius-lg) - 1px) calc(var(--ui-radius-lg) - 1px) 0 0;
+}
+
+.icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    color: var(--ui-navy-800);
+}
+
+.titles {
+    min-width: 0;
+    flex: 1;
+}
+
+.title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.1px;
+    color: var(--ui-ink);
+    line-height: 1.3;
+}
+
+.description {
+    margin: 3px 0 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ui-ink-3);
+}
+
+.action {
+    flex-shrink: 0;
+}
+
+.body {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    padding: 18px;
+    align-items: start;
+}
+
+.bodySingle {
+    display: block;
+    padding: 18px;
+}

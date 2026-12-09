@@ -1,0 +1,200 @@
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ui-ink-3);
+}
+
+.required {
+    color: var(--ui-coral);
+    font-weight: 700;
+}
+
+/* Shared look for input, textarea and select */
+.control {
+    width: 100%;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    outline: none;
+    transition: border-color 140ms var(--ui-ease), box-shadow 140ms var(--ui-ease);
+}
+
+.control:hover:not(:disabled):not([readonly]) {
+    border-color: var(--ui-navy-600);
+}
+
+.control:focus {
+    border-color: var(--ui-navy-800);
+    box-shadow: var(--ui-focus-ring);
+}
+
+.control::placeholder {
+    color: var(--ui-ink-3);
+}
+
+.control:disabled,
+.control[readonly] {
+    background: var(--ui-canvas);
+    color: var(--ui-ink-2);
+    cursor: default;
+}
+
+.input {
+    height: 42px;
+    padding: 0 12px;
+}
+
+.textarea {
+    padding: 11px 12px;
+    line-height: 1.55;
+    resize: vertical;
+    min-height: 88px;
+}
+
+.selectWrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.select {
+    height: 42px;
+    padding: 0 34px 0 12px;
+    cursor: pointer;
+    appearance: none;
+}
+
+.caret {
+    position: absolute;
+    right: 11px;
+    color: var(--ui-ink-3);
+    pointer-events: none;
+}
+
+.invalid {
+    border-color: var(--ui-coral);
+}
+
+.invalid:focus {
+    border-color: var(--ui-coral);
+    box-shadow: 0 0 0 3px rgba(255, 92, 122, 0.16);
+}
+
+.hint {
+    font-size: 11px;
+    color: var(--ui-ink-3);
+    line-height: 1.45;
+}
+
+.error {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ui-coral);
+}
+
+/* ---------- read-only display ---------- */
+.readValue {
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-navy-050);
+    font-size: 13px;
+    color: var(--ui-ink);
+}
+
+.readEmpty {
+    color: var(--ui-ink-3);
+    font-style: italic;
+}
+
+/* ---------- toggle ---------- */
+.toggleRow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 42px;
+}
+
+.toggle {
+    position: relative;
+    flex-shrink: 0;
+    width: 40px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--ui-pill) !important;
+    background: var(--ui-line-strong);
+    cursor: pointer;
+    transition: background 160ms var(--ui-ease);
+}
+
+.toggle::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+    transition: transform 160ms var(--ui-ease);
+}
+
+.toggleOn {
+    background: var(--ui-green);
+}
+
+.toggleOn::after {
+    transform: translateX(18px);
+}
+
+.toggle:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.toggle:focus-visible {
+    box-shadow: var(--ui-focus-ring);
+}
+
+.toggleText {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ui-ink);
+}
+
+.toggleHint {
+    font-size: 11px;
+    color: var(--ui-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .control,
+    .toggle,
+    .toggle::after {
+        transition: none;
+    }
+}

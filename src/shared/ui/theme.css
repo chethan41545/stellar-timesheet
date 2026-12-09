@@ -1,0 +1,65 @@
+/**
+ * Design tokens for the reports module.
+ *
+ * Prefixed --ui-* and kept in one plain stylesheet so every CSS module in the
+ * folder can share them. No MUI involvement: the whole reports surface is
+ * styled with CSS modules on top of these variables.
+ */
+:root {
+    /* Navy ramp, lightened from the original #002e71 brand value so large
+       fills like the hero band and the active tab read less heavy. */
+    --ui-navy-900: #15345c;
+    --ui-navy-800: #1f4d87;
+    --ui-navy-700: #2a62a6;
+    --ui-navy-600: #3a79c2;
+    --ui-navy-100: #e8f0fa;
+    --ui-navy-050: #f5f8fd;
+
+    /* Same ramp as comma-separated channels, for rgba() alpha usage. Keeping
+       these beside the hex values means a future tint change is one edit here
+       instead of a hunt through every module. */
+    --ui-navy-900-rgb: 21, 52, 92;
+    --ui-navy-800-rgb: 31, 77, 135;
+    --ui-navy-600-rgb: 58, 121, 194;
+
+    /* Text */
+    --ui-ink: #0f172a;
+    --ui-ink-2: #4a5568;
+    --ui-ink-3: #8491a8;
+    --ui-on-navy: #ffffff;
+    --ui-on-navy-dim: rgba(255, 255, 255, 0.72);
+
+    /* Surfaces */
+    --ui-surface: #ffffff;
+    --ui-canvas: #f4f6fb;
+    --ui-line: #e5eaf3;
+    --ui-line-strong: #d4dcea;
+
+    /* Data accents */
+    --ui-teal: #06b6a4;
+    --ui-amber: #f5a524;
+    --ui-violet: #7c5cff;
+    --ui-coral: #ff5c7a;
+    --ui-green: #16c172;
+    --ui-sky: #38bdf8;
+
+    /* Shape */
+    --ui-radius-lg: 18px;
+    --ui-radius: 14px;
+    --ui-radius-sm: 10px;
+    --ui-pill: 999px;
+
+    /* Depth */
+    --ui-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --ui-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+    --ui-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    --ui-shadow-lg: 0 20px 44px rgba(2, 18, 52, 0.14);
+    --ui-shadow-navy: 0 18px 40px rgba(var(--ui-navy-900-rgb), 0.24);
+
+    /* Reused accents derived from the ramp */
+    --ui-focus-ring: 0 0 0 3px rgba(var(--ui-navy-600-rgb), 0.18);
+    --ui-shadow-accent: 0 5px 14px rgba(var(--ui-navy-800-rgb), 0.26);
+
+    /* Motion */
+    --ui-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}

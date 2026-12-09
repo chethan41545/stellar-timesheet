@@ -1,0 +1,352 @@
+.field {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ui-ink-3);
+}
+
+/* ---------- trigger ---------- */
+.trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 42px;
+    padding: 0 10px 0 12px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm) !important;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: left;
+    color: var(--ui-ink);
+    transition: border-color 140ms var(--ui-ease), box-shadow 140ms var(--ui-ease);
+}
+
+.trigger:hover:not(:disabled) {
+    border-color: var(--ui-navy-600);
+}
+
+.trigger:disabled {
+    cursor: not-allowed;
+    background: var(--ui-canvas);
+    color: var(--ui-ink-3);
+}
+
+.open,
+.trigger:focus-visible {
+    border-color: var(--ui-navy-800);
+    box-shadow: var(--ui-focus-ring);
+}
+
+.invalid {
+    border-color: var(--ui-coral);
+}
+
+.triggerIcon {
+    flex-shrink: 0;
+    color: var(--ui-ink-3);
+}
+
+.valueText {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.placeholder {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+    color: var(--ui-ink-3);
+}
+
+.clear {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    color: var(--ui-ink-3);
+}
+
+.clear:hover {
+    background: var(--ui-canvas);
+    color: var(--ui-coral);
+}
+
+.error {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ui-coral);
+}
+
+/* Read-only presentation, matching the Field controls' static value style */
+.readValue {
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: var(--ui-radius-sm);
+    background: var(--ui-navy-050);
+    font-size: 13px;
+    color: var(--ui-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.readEmpty {
+    color: var(--ui-ink-3);
+    font-style: italic;
+}
+
+/* ---------- panel ---------- */
+.panel {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 50;
+    width: 272px;
+    padding: 10px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    box-shadow: var(--ui-shadow-lg);
+    animation: pop 140ms var(--ui-ease);
+}
+
+.panelRight {
+    left: auto;
+    right: 0;
+}
+
+@keyframes pop {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.navBtn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: 8px !important;
+    background: none;
+    color: var(--ui-ink-2);
+    cursor: pointer;
+    padding: 0;
+}
+
+.navBtn:hover {
+    background: var(--ui-navy-050);
+    color: var(--ui-navy-800);
+}
+
+.headLabel {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px !important;
+    background: none;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ui-ink);
+    cursor: pointer;
+}
+
+.headLabel:hover {
+    background: var(--ui-navy-050);
+    color: var(--ui-navy-800);
+}
+
+/* ---------- day grid ---------- */
+/* minmax(0, 1fr) rather than 1fr throughout: index.css applies a global
+   button { padding: 0.6em 1.2em }, which gave each day cell a min-content
+   width of roughly 43px. Against a plain 1fr the track floors at that width
+   and seven columns overflowed the panel, pushing the Sunday column outside
+   it. Every button below also resets padding so the cells size from the
+   track, not from inherited padding. */
+.weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    margin-bottom: 4px;
+}
+
+.weekdays span {
+    text-align: center;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--ui-ink-3);
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+}
+
+.day {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px !important;
+    background: none;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ui-ink);
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+    transition: background 110ms var(--ui-ease), color 110ms var(--ui-ease);
+}
+
+.day:hover:not(:disabled) {
+    background: var(--ui-navy-050);
+}
+
+.day:disabled {
+    color: var(--ui-line-strong);
+    cursor: not-allowed;
+}
+
+.outside {
+    color: var(--ui-ink-3);
+    opacity: 0.55;
+}
+
+.focused {
+    background: var(--ui-navy-050);
+}
+
+.today {
+    color: var(--ui-navy-800);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--ui-navy-100);
+}
+
+.selected {
+    background: var(--ui-navy-800);
+    color: #fff;
+    font-weight: 700;
+    box-shadow: var(--ui-shadow-accent);
+}
+
+.selected:hover:not(:disabled) {
+    background: var(--ui-navy-700);
+}
+
+/* ---------- month grid ---------- */
+.monthGrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px 0;
+}
+
+.month {
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px !important;
+    background: none;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ui-ink);
+    cursor: pointer;
+}
+
+.month:hover {
+    background: var(--ui-navy-050);
+}
+
+.monthActive {
+    background: var(--ui-navy-800);
+    color: #fff;
+}
+
+/* ---------- footer ---------- */
+.foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--ui-line);
+}
+
+.footBtn {
+    height: 30px;
+    padding: 0 14px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px !important;
+    background: var(--ui-surface);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ui-navy-800);
+    cursor: pointer;
+}
+
+.footBtn:hover:not(:disabled) {
+    background: var(--ui-navy-050);
+    border-color: var(--ui-navy-600);
+}
+
+.footBtn:disabled {
+    color: var(--ui-ink-3);
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .panel,
+    .day,
+    .trigger {
+        animation: none;
+        transition: none;
+    }
+}

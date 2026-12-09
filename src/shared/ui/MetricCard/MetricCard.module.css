@@ -1,0 +1,127 @@
+/* Compact horizontal tile: icon beside the figure rather than stacked above
+   it, which roughly halves the height of the old layout. The share meter sits
+   flush on the bottom edge so it costs no vertical space. */
+.card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 15px;
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    box-shadow: var(--ui-shadow-xs);
+    overflow: hidden;
+    transition: border-color 160ms var(--ui-ease), box-shadow 160ms var(--ui-ease);
+}
+
+.card:hover {
+    border-color: var(--ui-line-strong);
+    box-shadow: var(--ui-shadow-sm);
+}
+
+.icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    color: #fff;
+    background: var(--accent);
+}
+
+.body {
+    min-width: 0;
+    flex: 1;
+}
+
+.label {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: var(--ui-ink-3);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.value {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    margin: 2px 0 0;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.4px;
+    color: var(--ui-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.unit {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ui-ink-3);
+    letter-spacing: 0;
+}
+
+.hint {
+    display: block;
+    margin: 1px 0 0;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--ui-ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Share-of-total meter, pinned to the bottom edge */
+.meter {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--ui-canvas);
+}
+
+.meterFill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 450ms var(--ui-ease);
+}
+
+.skeleton {
+    height: 21px;
+    width: 56px;
+    margin: 2px 0 0;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--ui-canvas) 25%, #eef1f7 50%, var(--ui-canvas) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s infinite;
+}
+
+@keyframes shimmer {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .card,
+    .meterFill,
+    .skeleton {
+        transition: none;
+        animation: none;
+    }
+}
