@@ -10,13 +10,15 @@
     animation: fadeIn 150ms var(--ui-ease);
 }
 
+/* No overflow: hidden. It creates a clipping context that cut off any
+   dropdown panel opened by a control inside the dialog. Only the footer
+   carries a background, so it rounds its own bottom corners instead. */
 .card {
     width: 100%;
     max-width: 460px;
     background: var(--ui-surface);
     border-radius: var(--ui-radius-lg);
     box-shadow: var(--ui-shadow-lg);
-    overflow: hidden;
     animation: riseIn 180ms var(--ui-ease);
 }
 
@@ -99,6 +101,7 @@
     padding: 14px 18px;
     border-top: 1px solid var(--ui-line);
     background: var(--ui-navy-050);
+    border-radius: 0 0 var(--ui-radius-lg) var(--ui-radius-lg);
 }
 
 @media (prefers-reduced-motion: reduce) {

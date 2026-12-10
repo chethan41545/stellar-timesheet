@@ -1,6 +1,10 @@
 // Timesheet.tsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./Timesheet.module.css";
+import "../shared/ui/theme.css";
+// Aliased: this file already declares a local Modal component below.
+import UiModal from "../shared/ui/Modal/Modal";
+import Select from "../shared/ui/Select/Select";
 import { toast } from "react-toastify";
 import { normalize, readRole } from "../utils/userUtils";
 import { FiAlertTriangle } from "react-icons/fi";
@@ -13,15 +17,11 @@ import Apiservice from "../services/apiService";
 import { API_ENDPOINTS } from "../constants/apiUrls";
 import CustomSkeleton from "../shared/CustomSkeleton/CustomSkeleton";
 import {
-	Autocomplete,
-	Box,
 	Dialog,
 	DialogActions,
 	DialogContent,
-	DialogTitle,
 	TextField,
 	Tooltip,
-	Typography,
 } from "@mui/material";
 import { LuTrash2 } from "react-icons/lu";
 import { CustomLoader } from "../shared/CustomLoader/CustomLoader";
@@ -598,6 +598,7 @@ export default function Timesheet({
 
 	/* === Add Entry modal state + project/task API === */
 	const [showAddEntryModal, setShowAddEntryModal] = useState(false);
+	// The shared Select takes {label, value}, while these lists carry {id, name}.
 	const [selectedProjectId, setSelectedProjectId] = useState<string>("");
 	const [selectedTaskId, setSelectedTaskId] = useState<string>("");
 	const [addEntryError, setAddEntryError] = useState<string>("");
@@ -1521,6 +1522,16 @@ export default function Timesheet({
 		}
 	};
 
+	const projectOptions = useMemo(
+		() => projectList.map((project) => ({ value: project.id, label: project.name })),
+		[projectList],
+	);
+
+	const taskOptions = useMemo(
+		() => taskList.map((task) => ({ value: task.id, label: task.name })),
+		[taskList],
+	);
+
 	const handleOpenAddEntry = async () => {
 
 		setSelectedProjectId("");
@@ -2348,107 +2359,67 @@ export default function Timesheet({
 				}}
 			/>
 
-			{/* Add Entry Modal */}
-			<Dialog
+			{/* Add Entry modal, using the shared dialog and dropdowns rather
+			    than MUI's Dialog and Autocomplete. */}
+			<UiModal
 				open={showAddEntryModal}
-				onClose={() => !projectLoading && setShowAddEntryModal(false)}
-				maxWidth="xs"
-				fullWidth
-				PaperProps={{
-					sx: {
-						borderRadius: 3,
-					},
-				}}
+				title="Add timesheet entry"
+				subtitle="Pick a project and task to log hours against."
+				onClose={() => setShowAddEntryModal(false)}
+				busy={projectLoading}
+				footer={
+					<>
+						<Button
+							variant="secondary"
+							label="Cancel"
+							onClick={() => setShowAddEntryModal(false)}
+							disabled={projectLoading}
+						/>
+						<Button
+							variant="primary"
+							label="Add entry"
+							onClick={handleConfirmAddEntry}
+							disabled={!selectedProjectId || !selectedTaskId}
+						/>
+					</>
+				}
 			>
-				{/* ===== Header ===== */}
-				<DialogTitle sx={{ pb: 0 }}>
-					<Typography fontSize={18} fontWeight={600}>
-						Add Timesheet Entry
-					</Typography>
-					<Typography fontSize={13} color="text.secondary" style={{ margin: '10px 0' }}>
-						Select a project and task to log hours
-					</Typography>
-				</DialogTitle>
+				<div className={styles.addEntryBody}>
+					<Select
+						label="Project"
+						value={selectedProjectId}
+						onChange={handleProjectChange}
+						options={projectOptions}
+						placeholder={
+							projectLoading ? "Loading projects…" : "Select a project"
+						}
+						disabled={projectLoading}
+						required
+					/>
 
-				{/* ===== Content ===== */}
-				<DialogContent sx={{ pt: 3 }}>
-					<Box display="flex" flexDirection="column" gap={2.5}>
-						{/* Project */}
-						<Autocomplete
-							options={projectList}
-							getOptionLabel={(option) => option.name}
-							value={projectList.find(p => p.id === selectedProjectId) || null}
-							onChange={(_, value) => handleProjectChange(value?.id || "")}
-							loading={projectLoading}
-							renderInput={(params) => (
-								<TextField
-									{...params}
-									label="Project"
-									placeholder="Select project"
-									size="small"
-									InputProps={{
-										...params.InputProps,
-										endAdornment: (
-											<>
-												{projectLoading ? (
-													<Typography fontSize={12} mr={1}>
-														Loading…
-													</Typography>
-												) : null}
-												{params.InputProps.endAdornment}
-											</>
-										),
-									}}
-								/>
-							)}
-						/>
+					<Select
+						label="Task"
+						value={selectedTaskId}
+						onChange={handleTaskChange}
+						options={taskOptions}
+						placeholder={
+							!selectedProjectId
+								? "Pick a project first"
+								: taskLoading
+									? "Loading tasks…"
+									: taskOptions.length === 0
+										? "This project has no active tasks"
+										: "Select a task"
+						}
+						disabled={!selectedProjectId || taskLoading}
+						required
+					/>
 
-						{/* Task */}
-						<Autocomplete
-							options={taskList}
-							getOptionLabel={(option) => option.name}
-							value={taskList.find(t => t.id === selectedTaskId) || null}
-							onChange={(_, value) => handleTaskChange(value?.id || "")}
-							disabled={!selectedProjectId}
-							loading={taskLoading}
-							renderInput={(params) => (
-								<TextField
-									{...params}
-									label="Task"
-									placeholder={
-										selectedProjectId ? "Select task" : "Select project first"
-									}
-									size="small"
-								/>
-							)}
-						/>
-
-						{/* Error */}
-						{addEntryError && (
-							<Typography fontSize={12} color="error">
-								{addEntryError}
-							</Typography>
-						)}
-					</Box>
-				</DialogContent>
-
-				{/* ===== Actions ===== */}
-				<DialogActions sx={{ px: 3, pb: 2 }}>
-					<Button
-						variant="secondary"
-						onClick={() => setShowAddEntryModal(false)}
-					>
-						Cancel
-					</Button>
-					<Button
-						variant="primary"
-						onClick={handleConfirmAddEntry}
-						disabled={!selectedProjectId || !selectedTaskId}
-					>
-						Add Entry
-					</Button>
-				</DialogActions>
-			</Dialog>
+					{addEntryError && (
+						<p className={styles.addEntryError}>{addEntryError}</p>
+					)}
+				</div>
+			</UiModal>
 
 			<CustomLoader open={pageLoading} message="" />
 
