@@ -42,8 +42,6 @@ const EMPTY: FormValues = {
   is_active: true,
 };
 
-const EMAIL_DOMAIN = "@stellarit.com";
-
 const validate = (values: FormValues): Errors => {
   const errors: Errors = {};
 
@@ -52,12 +50,12 @@ const validate = (values: FormValues): Errors => {
   else if (name.length < 3) errors.name = "Use at least 3 characters";
   else if (name.length > 50) errors.name = "Keep it under 50 characters";
 
+  // Format only. Any domain is accepted, which matches the backend: the
+  // schema validates the address shape and nothing more.
   const email = values.email.trim();
   if (!email) errors.email = "Email is required";
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     errors.email = "Enter a valid email address";
-  else if (!email.toLowerCase().endsWith(EMAIL_DOMAIN))
-    errors.email = `Must be a ${EMAIL_DOMAIN} address`;
 
   if (!values.role) errors.role = "Pick a role";
 
@@ -284,9 +282,9 @@ const UserForm = () => {
             value={values.email}
             onChange={(value) => setField("email", value)}
             onBlur={() => setTouched((t) => ({ ...t, email: true }))}
-            placeholder={`name${EMAIL_DOMAIN}`}
+            placeholder="name@company.com"
             error={showError("email")}
-            hint={`Must end in ${EMAIL_DOMAIN}. The login invite goes here.`}
+            hint="The welcome email and temporary password go to this address."
             required
             readOnly={readOnly}
             disabled={loading || saving}
