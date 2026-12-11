@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from '../shared/Header/Header';
@@ -14,8 +14,6 @@ const CommonLayout: React.FC = () => {
 
   const location = useLocation();
   const title = routeTitles[location.pathname] || null;
-
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
 
   const handleLogout = () => {
     console.log('Logging out...');
@@ -41,26 +39,18 @@ const CommonLayout: React.FC = () => {
       </Box>
 
       {/* Main content area with sidebar and page content */}
+      {/* minHeight: 0 rather than overflow: hidden. The row still cannot grow
+          past the viewport, since height: 100vh above plus flex: 1 here bounds
+          it, and the page-content Box below is still the scroll container, so
+          sticky headers inside it behave exactly as before. But hidden also
+          clipped the sidebar's expanded panel, which overlays the page. */}
       <Box sx={{
         display: 'flex',
         flex: 1,
-        overflow: 'hidden'
+        minHeight: 0
       }}>
-        {/* Sidebar */}
-        <Box sx={{
-          width: sidebarCollapsed ? 72 : 190,
-          flexShrink: 0,
-          borderRight: '1px solid',
-          borderColor: 'divider',
-          backgroundColor: '#6f94bc',
-          overflowY: 'auto',
-          transition: 'width 0.3s ease'
-        }}>
-          <Sidebar
-            collapsed={sidebarCollapsed}
-            onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-          />
-        </Box>
+        {/* Sidebar owns its own width: 56px as a rail, 212px when pinned. */}
+        <Sidebar />
 
         {/* Page Content */}
         {/* Page Content */}

@@ -1,0 +1,224 @@
+/**
+ * Icon rail that widens into a labelled panel.
+ *
+ * The rail reserves 56px of layout width and never more. When it widens it
+ * does so as an absolutely positioned overlay on top of the page, so the
+ * content column keeps its box and nothing reflows as the pointer crosses the
+ * rail. Reflowing a data table on hover is the thing this design exists to
+ * avoid. Pinning is the one case that genuinely takes the extra width, because
+ * there the user asked for it.
+ *
+ * Colour: a deep navy ground. White-on-white left the navigation reading as
+ * empty page margin, and at 56px a dark surface anchors the shell without the
+ * visual weight that made the original 190px #6f94bc block feel heavy. The
+ * mockup's navy gradient active pill cannot be reused here, since it would be
+ * navy on navy, so the active state is a light fill plus a sky accent instead.
+ */
+
+.rail {
+    --rail-w: 56px;
+    --panel-w: 212px;
+
+    /* Offset on x, not y: the shared --ui-shadow-* tokens all cast downward,
+       which reads as wrong against a vertical edge. Same ink colour as those
+       tokens so the rail sits in the same family as every other surface.
+       The resting value is deliberately tight; the raised one spreads, which
+       is what sells the expanded panel as floating above the page. */
+    --rail-shadow: 2px 0 10px rgba(15, 23, 42, 0.1);
+    --rail-shadow-raised: 10px 0 28px rgba(15, 23, 42, 0.22);
+
+    /* Light-on-dark equivalents of the hover, active and focus treatments.
+       --ui-focus-ring and --ui-navy-100 are both navy-tinted and vanish
+       against this background, so they cannot be reused here. */
+    --rail-hover: rgba(255, 255, 255, 0.1);
+    --rail-active: rgba(255, 255, 255, 0.14);
+    --rail-edge: rgba(255, 255, 255, 0.09);
+    --rail-focus: 0 0 0 3px rgba(255, 255, 255, 0.4);
+
+    position: relative;
+    z-index: 30;
+    flex: 0 0 var(--rail-w);
+    width: var(--rail-w);
+}
+
+.shell {
+    /* Anchored to the rail rather than the viewport, so the panel needs no
+       assumption about header height. The previous sidebar used a fixed
+       position with height: 91vh, which only lined up by luck. */
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--rail-w);
+    display: flex;
+    flex-direction: column;
+    /* Lighter at the top where it meets the white header, deepening downward.
+       Flat navy looked inert at this width. */
+    background: linear-gradient(180deg, var(--ui-navy-800) 0%, var(--ui-navy-900) 100%);
+    border-right: 1px solid var(--rail-edge);
+    box-shadow: var(--rail-shadow);
+    overflow: hidden;
+    transition: width 180ms var(--ui-ease), box-shadow 180ms var(--ui-ease);
+}
+
+/* Pointer-driven expansion only where a real pointer exists. On touch there is
+   no hover to leave, so the panel would stick open; the pin button is the
+   affordance there. */
+@media (hover: hover) {
+    .rail:hover .shell {
+        width: var(--panel-w);
+        box-shadow: var(--rail-shadow-raised);
+    }
+}
+
+/* :has(:focus-visible), not :focus-within. Clicking a nav button focuses it,
+   and that focus outlives the pointer leaving, so :focus-within held the panel
+   open after every click until something else was clicked. :focus-visible only
+   matches focus the browser chose to ring, which means keyboard navigation
+   still opens the panel and a mouse click does not. */
+.rail:has(:focus-visible) .shell {
+    width: var(--panel-w);
+    box-shadow: var(--rail-shadow-raised);
+}
+
+/* Pinned is the only state that consumes real layout width. */
+.pinned {
+    flex-basis: var(--panel-w);
+    width: var(--panel-w);
+}
+
+/* Pinned keeps the resting shadow rather than the raised one. It occupies real
+   layout width at that point, so it is part of the page rather than floating
+   over it, and the heavier shadow would read as a stuck overlay. */
+.pinned .shell,
+.pinned:hover .shell {
+    width: var(--panel-w);
+    box-shadow: var(--rail-shadow);
+}
+
+.nav {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 8px;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.footer {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 8px;
+    border-top: 1px solid var(--rail-edge);
+}
+
+.item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--ui-radius-sm);
+    background: transparent;
+    color: var(--ui-on-navy-dim);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 140ms var(--ui-ease), color 140ms var(--ui-ease);
+}
+
+.item:hover {
+    background: var(--rail-hover);
+    color: var(--ui-on-navy);
+}
+
+.item:focus-visible {
+    outline: none;
+    box-shadow: var(--rail-focus);
+}
+
+.item[data-active] {
+    background: var(--rail-active);
+    color: var(--ui-on-navy);
+    font-weight: 600;
+    /* Hairline inner edge so the pill has a defined boundary rather than
+       fading into the gradient behind it. */
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* A bar at the rail's edge, so the active item is still unmistakable at 56px
+   where the label is not readable. Sky rather than navy: against this
+   background the accent has to be brighter than the surface, not darker. */
+.item[data-active]::before {
+    content: "";
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 20px;
+    border-radius: 0 3px 3px 0;
+    background: var(--ui-sky);
+}
+
+.icon {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+}
+
+/* Hidden with opacity rather than display, so the accessible name of every
+   button stays in the tree at all widths and no aria-label is needed. */
+.label {
+    min-width: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 140ms var(--ui-ease);
+}
+
+@media (hover: hover) {
+    .rail:hover .label {
+        opacity: 1;
+    }
+}
+
+.rail:has(:focus-visible) .label,
+.pinned .label {
+    opacity: 1;
+}
+
+.pinIcon {
+    transition: transform 180ms var(--ui-ease);
+}
+
+.pinned .pinIcon {
+    transform: rotate(180deg);
+}
+
+.logout:hover {
+    background: rgba(255, 92, 122, 0.18);
+    color: var(--ui-coral);
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .shell,
+    .item,
+    .label,
+    .pinIcon {
+        transition: none;
+    }
+}
