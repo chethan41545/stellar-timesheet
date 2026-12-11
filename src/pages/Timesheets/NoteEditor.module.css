@@ -1,0 +1,158 @@
+/**
+ * The note editor popover.
+ *
+ * position: fixed, and portalled to document.body by the component. The grid
+ * wrapper needs overflow-x: auto for horizontal scroll, which makes it a
+ * clipping context, so an absolutely positioned popover inside a cell gets cut
+ * off at the wrapper's edge. Same trap already fixed in FormSection, Modal and
+ * DataTable.
+ */
+
+.pop {
+    position: fixed;
+    z-index: 1400;
+    /* index.css still carries the Vite template's "color-scheme: light dark",
+       so on a machine in dark mode the browser paints unstyled form controls
+       with dark-mode defaults. Pinning the scheme here keeps the textarea, its
+       caret and its scrollbar light regardless. */
+    color-scheme: light;
+    width: 256px;
+    padding: 12px;
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    box-shadow: var(--ui-shadow-lg);
+    text-align: left;
+}
+
+/* Left offset is set inline from the anchor's centre, so the arrow still
+   points at the cell after the popover has been clamped to the viewport. */
+.arrow {
+    position: absolute;
+    top: -5px;
+    width: 9px;
+    height: 9px;
+    background: var(--ui-surface);
+    border-left: 1px solid var(--ui-line);
+    border-top: 1px solid var(--ui-line);
+    transform: rotate(45deg);
+}
+
+.arrowBelow {
+    top: auto;
+    bottom: -5px;
+    border-left: 0;
+    border-top: 0;
+    border-right: 1px solid var(--ui-line);
+    border-bottom: 1px solid var(--ui-line);
+}
+
+.head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.day {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ui-ink);
+}
+
+.work {
+    font-size: 10px;
+    color: var(--ui-ink-3);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.field {
+    display: block;
+    width: 100%;
+    min-height: 66px;
+    padding: 8px 9px;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ui-ink);
+    /* Explicit, not inherited. Without it the dark-mode UA default applies and
+       the dark ink above becomes unreadable on a dark field. */
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px;
+    resize: vertical;
+    outline: none;
+}
+
+.field:focus {
+    border-color: var(--ui-navy-800);
+    box-shadow: var(--ui-focus-ring);
+}
+
+.foot {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 9px;
+}
+
+.count {
+    font-size: 10px;
+    color: var(--ui-ink-3);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Pushes Cancel and Save to the right, leaving Remove on the left where a
+   destructive action is less likely to be hit by accident. */
+.spacer {
+    flex: 1;
+}
+
+.btn {
+    height: 27px;
+    padding: 0 11px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.btn:focus-visible {
+    outline: none;
+    box-shadow: var(--ui-focus-ring);
+}
+
+.primary {
+    background: var(--ui-navy-800);
+    color: #fff;
+}
+
+.primary:hover {
+    background: var(--ui-navy-700);
+}
+
+.ghost {
+    background: var(--ui-surface);
+    color: var(--ui-ink-2);
+    border-color: var(--ui-line-strong);
+}
+
+.ghost:hover {
+    background: var(--ui-navy-050);
+}
+
+.danger {
+    background: var(--ui-surface);
+    color: var(--ui-coral);
+    border-color: rgba(255, 92, 122, 0.4);
+}
+
+.danger:hover {
+    background: rgba(255, 92, 122, 0.08);
+}

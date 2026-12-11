@@ -1780,3 +1780,182 @@
 	background: var(--ui-line-strong);
 	border-radius: 8px;
 }
+/* ---------------- note affordance ---------------- */
+
+/* Empty cells only. A cell that already has a note renders a solid dot that is
+   visible at all times, and NoteMarker's own .hasNote keeps it opaque. */
+.td:hover [data-note-trigger],
+.td:focus-within [data-note-trigger] {
+	opacity: 1;
+}
+
+/* The cell is the positioning context for both the dot and its preview. The
+   inline style="position: relative" on the td already provides this; this rule
+   makes it explicit and survives that attribute being tidied away later. */
+.td {
+	position: relative;
+}
+
+/* Positioning context for the note marker, mirroring the mockup's .cell. The
+   marker used to be a sibling of .cellStack, so it anchored to the whole table
+   cell and the dot floated above the input on the row border. */
+.cellBox {
+position: relative;
+display: inline-flex;
+}
+
+/* ---------------- delete entry ---------------- */
+
+/* Red at rest, not only on hover: this removes a row and its hours, so the
+   consequence should be legible before the pointer arrives. It replaces a
+   neutral .iconBtn whose only hint was a title attribute. */
+.deleteBtn {
+display: grid;
+place-items: center;
+width: 26px;
+height: 26px;
+margin-left: 8px;
+flex-shrink: 0;
+padding: 0;
+border: 0;
+border-radius: 7px;
+background: transparent;
+color: var(--ui-coral);
+font-size: 14px;
+cursor: pointer;
+transition: background 140ms var(--ui-ease), color 140ms var(--ui-ease),
+transform 140ms var(--ui-ease);
+}
+
+.deleteBtn:hover {
+background: rgba(255, 92, 122, 0.12);
+color: #e03a5c;
+transform: scale(1.08);
+}
+
+.deleteBtn:focus-visible {
+outline: none;
+box-shadow: 0 0 0 3px rgba(255, 92, 122, 0.22);
+}
+
+.deleteBtn:active {
+transform: scale(0.94);
+}
+
+/* The lid tips as though the bin is being opened. Runs once per hover rather
+   than looping, so a row full of these does not become a field of movement. */
+.deleteBtn:hover svg {
+animation: binTip 420ms var(--ui-ease);
+transform-origin: 50% 70%;
+}
+
+@keyframes binTip {
+0% {
+transform: rotate(0deg);
+}
+
+30% {
+transform: rotate(-13deg);
+}
+
+60% {
+transform: rotate(8deg);
+}
+
+85% {
+transform: rotate(-3deg);
+}
+
+100% {
+transform: rotate(0deg);
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+.deleteBtn,
+.deleteBtn:hover {
+transition: none;
+transform: none;
+}
+
+.deleteBtn:hover svg {
+animation: none;
+}
+}
+
+/* ---------------- project cell alignment ---------------- */
+
+/* The names block takes the remaining width and the delete button sits beside
+   it, centred against both lines by .projTaskCell's align-items: center. The
+   button used to be nested in .projectTitle, so it aligned to that one line. */
+.names {
+	flex: 1;
+	min-width: 0;
+}
+
+/* Ellipsis moved here from inline styles on both lines. min-width: 0 above is
+   what actually lets them truncate inside a flex parent. */
+.projectTitle,
+.taskTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---------------- hour cell stack ---------------- */
+
+/* align-items: center, so .cellBox shrink-wraps the 68px input instead of
+   stretching to the full column. While it stretched, the note marker's
+   right: 2px put it at the cell's outer edge rather than on the input's
+   corner, which read as belonging to the gap between columns. */
+.cellStack {
+	align-items: center;
+}
+
+/* ---------------- approver actions column ---------------- */
+
+/* Declared in the colgroup so table-layout: fixed allocates it. The header
+   previously set width: 80px inline on the th alone, with no col entry, and
+   two buttons never fit in what was left over. */
+.actionsColWidth {
+	width: 176px !important;
+}
+
+/* The buttons stay on one line and do not shrink; the column is sized for
+   them. Without nowrap, "Approve" and "Reject" wrapped mid-word as the
+   column tightened. */
+.rowActions {
+	display: flex;
+	gap: 8px;
+	justify-content: center;
+	align-items: center;
+	flex-wrap: nowrap;
+	white-space: nowrap;
+}
+
+/* .lastCol paints a white background so it can sit over scrolled content. In
+   the header that has to be the tinted fill instead, or the sticky column
+   reads as a white gap punched through the head. */
+.th.lastCol {
+	background: var(--ui-navy-050);
+}
+
+/* ---------------- sticky header stacking ---------------- */
+
+/* The grid head starts below the week bar instead of underneath it. Both are
+   sticky in the same scroll container, and the bar sits at z-index 20 against
+   the head's 1, so at top: 0 the column names were simply hidden the moment
+   the grid scrolled. --topbar-h is published by Timesheet.tsx from a
+   ResizeObserver on the bar, so a wrapped two-line bar still lines up. */
+.th {
+	top: var(--topbar-h, 62px);
+	z-index: 4;
+}
+
+/* Above the body's sticky first and last columns, which carry z-index 3, so
+   the head corner cells are not overpainted as the grid scrolls sideways. */
+.th.firstCol,
+.th.lastCol {
+	z-index: 5;
+}

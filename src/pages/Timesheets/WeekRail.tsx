@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 
 import "../../shared/ui/theme.css";
+import Skeleton from "./Skeleton";
 import WeekStatusPill from "./WeekStatusPill";
 import {
 	WEEK_TARGET_HOURS,
@@ -72,10 +73,14 @@ export default function WeekRail({
 			<div className={styles.scroll}>
 				{loading && rows.length === 0 ? (
 					<>
-						<div className={styles.skeleton} />
-						<div className={styles.skeleton} />
-						<div className={styles.skeleton} />
-						<div className={styles.skeleton} />
+						{[0, 1, 2, 3, 4].map((index) => (
+							<Skeleton
+								key={index}
+								className={styles.skeleton}
+								height={72}
+								radius={10}
+							/>
+						))}
 					</>
 				) : rows.length === 0 ? (
 					<p className={styles.empty}>No timesheets yet.</p>

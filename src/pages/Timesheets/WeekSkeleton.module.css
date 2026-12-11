@@ -1,0 +1,103 @@
+/**
+ * Loading placeholders for the selected week.
+ *
+ * These deliberately mirror the real geometry rather than standing in for it
+ * with a generic block. The page previously rendered a single flat 150px MUI
+ * Skeleton where a card, a tinted head, several 36px input rows and a totals
+ * row were about to appear, and hid the summary strip entirely, so everything
+ * below jumped the moment data landed.
+ */
+
+/* ---------------- summary strip ---------------- */
+
+.summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    padding: 16px 20px 4px;
+}
+
+.card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 13px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-xs);
+}
+
+.cardBody {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+}
+
+/* ---------------- topbar ---------------- */
+
+/* Mirrors WeekTopbar's own padding and border, so the real header drops into
+   the same place this placeholder occupied. */
+.topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--ui-line);
+}
+
+.spacer {
+    flex: 1;
+}
+
+/* ---------------- grid ---------------- */
+
+.gridCard {
+    margin: 14px 20px 0;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-lg);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-sm);
+    overflow: hidden;
+}
+
+.table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.th {
+    padding: 10px;
+    border-bottom: 1px solid var(--ui-line);
+    background: var(--ui-navy-050);
+}
+
+.td {
+    padding: 10px;
+    border-bottom: 1px solid var(--ui-line);
+}
+
+.totalCol {
+    background: var(--ui-navy-050);
+}
+
+/* Centres each placeholder in its column the way the real input is centred. */
+.center {
+    display: flex;
+    justify-content: center;
+}
+
+.left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.footRow .td {
+    border-bottom: 0;
+    background: var(--ui-navy-050);
+}

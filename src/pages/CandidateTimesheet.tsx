@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 
 import Timesheet from "./Timesheet";
 import WeekRail, { type WeekRow } from "./Timesheets/WeekRail";
+import { MainSkeleton } from "./Timesheets/WeekSkeleton";
 import Apiservice from "../services/apiService";
 import { API_ENDPOINTS } from "../constants/apiUrls";
 import "../shared/ui/theme.css";
@@ -107,10 +108,14 @@ export default function CandidateTimesheet() {
 							// away to the standalone review route.
 							onSelectWeek={setSelectedCode}
 						/>
+					) : loading ? (
+						// Nothing is selected yet because the rail has not answered, so
+						// the detail component is not mounted to show its own
+						// placeholders. A line of text here was replaced by a whole
+						// screen of content a moment later.
+						<MainSkeleton />
 					) : (
-						<p className={styles.placeholder}>
-							{loading ? "Loading timesheets…" : "Select a week to view it."}
-						</p>
+						<p className={styles.placeholder}>No timesheets to show.</p>
 					)}
 				</section>
 			</div>

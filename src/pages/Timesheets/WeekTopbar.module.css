@@ -15,10 +15,10 @@
     align-items: center;
     gap: 12px;
     padding: 14px 20px;
-    /* Translucent so grid rows scrolling under it stay faintly visible,
-       which is what keeps a sticky bar from looking like a seam. */
-    background: rgba(255, 255, 255, 0.93);
-    backdrop-filter: blur(8px);
+    /* Opaque. The mockup's translucent fill let grid rows scrolling underneath
+       show through at 7%, which read as a rendering fault rather than depth,
+       and the blur did not hide the sticky table head pinned behind it. */
+    background: var(--ui-surface);
     border-bottom: 1px solid var(--ui-line);
     flex-wrap: wrap;
 }

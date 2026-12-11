@@ -1,0 +1,35 @@
+/**
+ * One shimmer definition, shared by every placeholder on the timesheet screen.
+ *
+ * The rail and the grid skeletons previously each carried their own copy of
+ * these keyframes, which is the sort of duplication that drifts.
+ */
+
+.block {
+    display: block;
+    background: linear-gradient(90deg,
+            var(--ui-canvas),
+            var(--ui-line),
+            var(--ui-canvas));
+    background-size: 200% 100%;
+    animation: shimmer 1.3s linear infinite;
+}
+
+@keyframes shimmer {
+    from {
+        background-position: 200% 0;
+    }
+
+    to {
+        background-position: -200% 0;
+    }
+}
+
+/* A looping animation is exactly what this setting exists to stop. The block
+   stays as a static grey placeholder. */
+@media (prefers-reduced-motion: reduce) {
+    .block {
+        animation: none;
+        background: var(--ui-canvas);
+    }
+}

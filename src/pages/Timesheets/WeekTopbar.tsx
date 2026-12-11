@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { LuChevronLeft, LuChevronRight, LuCopy, LuPlus } from "react-icons/lu";
 
 import "../../shared/ui/theme.css";
+import Skeleton from "./Skeleton";
 import WeekStatusPill from "./WeekStatusPill";
 import { formatRangeLong, parseDmy } from "./weekFormat";
 import styles from "./WeekTopbar.module.css";
@@ -28,6 +29,22 @@ interface Props {
 	onAddEntry?: () => void;
 	addEntryLabel?: string;
 	busy?: boolean;
+	/**
+	 * While the week is being fetched the range and status are unknown. Showing
+	 * the placeholders beats rendering "Undated week" beside an "Unknown" pill,
+	 * which reads as real data that happens to be wrong.
+	 */
+	loading?: boolean;
+
+	/**
+	 * Reports this bar's rendered height.
+	 *
+	 * The grid's own header is sticky in the same scroll container, so it has
+	 * to offset itself by however tall this bar is or it pins underneath and
+	 * the column names disappear. Measured rather than hardcoded because the
+	 * bar wraps to a second line on a narrow viewport.
+	 */
+	onHeightChange?: (height: number) => void;
 
 	/** Agency name for vendor and msp roles, review actions, and so on. */
 	trailing?: ReactNode;
@@ -46,10 +63,26 @@ export default function WeekTopbar({
 	onAddEntry,
 	addEntryLabel = "Add entry",
 	busy = false,
+	loading = false,
+	onHeightChange,
 	trailing,
 }: Props) {
+	const barRef = useRef<HTMLElement | null>(null);
+
+	useLayoutEffect(() => {
+		const element = barRef.current;
+		if (!element || !onHeightChange) return;
+
+		const report = () => onHeightChange(element.offsetHeight);
+		report();
+
+		const observer = new ResizeObserver(report);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [onHeightChange]);
+
 	return (
-		<header className={styles.topbar}>
+		<header ref={barRef} className={styles.topbar}>
 			<div className={styles.weekNav}>
 				<button
 					type="button"
@@ -62,7 +95,11 @@ export default function WeekTopbar({
 				</button>
 
 				<span className={styles.rangeLabel}>
-					{formatRangeLong(parseDmy(weekStart), parseDmy(weekEnd))}
+					{loading ? (
+						<Skeleton width={132} height={14} />
+					) : (
+						formatRangeLong(parseDmy(weekStart), parseDmy(weekEnd))
+					)}
 				</span>
 
 				<button
@@ -76,7 +113,11 @@ export default function WeekTopbar({
 				</button>
 			</div>
 
-			<WeekStatusPill status={status} />
+			{loading ? (
+				<Skeleton width={62} height={18} radius={999} />
+			) : (
+				<WeekStatusPill status={status} />
+			)}
 
 			{trailing}
 

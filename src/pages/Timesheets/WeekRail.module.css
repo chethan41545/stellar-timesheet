@@ -198,30 +198,14 @@
     color: var(--ui-ink-3);
 }
 
+/* Shape only. The shimmer itself comes from the shared Skeleton component, so
+   there is one definition of it rather than a copy per module. */
 .skeleton {
-    height: 72px;
     margin-bottom: 5px;
-    border-radius: var(--ui-radius-sm);
-    background: linear-gradient(90deg, var(--ui-surface), var(--ui-canvas), var(--ui-surface));
-    background-size: 200% 100%;
-    animation: shimmer 1.3s linear infinite;
-}
-
-@keyframes shimmer {
-    from {
-        background-position: 200% 0;
-    }
-
-    to {
-        background-position: -200% 0;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-
-    .weekCard,
-    .skeleton {
+    .weekCard {
         transition: none;
-        animation: none;
     }
 }

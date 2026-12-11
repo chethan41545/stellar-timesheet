@@ -1,11 +1,20 @@
 // Timesheet.tsx
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	type CSSProperties,
+} from "react";
 import styles from "./Timesheet.module.css";
 import WeekTopbar from "./Timesheets/WeekTopbar";
 import SummaryStrip from "./Timesheets/SummaryStrip";
 import { panelsClass } from "./Timesheets/Panel";
 import NotesPanel, { type WeekNote } from "./Timesheets/NotesPanel";
 import ApprovalTimeline from "./Timesheets/ApprovalTimeline";
+import NoteMarker from "./Timesheets/NoteMarker";
+import NoteEditor from "./Timesheets/NoteEditor";
+import { GridSkeleton, SummarySkeleton } from "./Timesheets/WeekSkeleton";
 import {
 	DAY_TARGET_HOURS,
 	WEEK_TARGET_HOURS,
@@ -22,13 +31,11 @@ import { toast } from "react-toastify";
 import { normalize, readRole } from "../utils/userUtils";
 import { FiAlertTriangle } from "react-icons/fi";
 import Button from "../shared/Button/Button";
-import { BiCommentDetail } from "react-icons/bi";
 import axios from "axios";
 import { useNavigate, useParams } from "react-router-dom";
 
 import Apiservice from "../services/apiService";
 import { API_ENDPOINTS } from "../constants/apiUrls";
-import CustomSkeleton from "../shared/CustomSkeleton/CustomSkeleton";
 import {
 	Dialog,
 	DialogActions,
@@ -582,7 +589,6 @@ export default function Timesheet({
 	// passed because the values went straight into a template literal.
 	const [prevTimesheetId, setPrevTimesheetId] = useState<string | null>(null);
 	const [nextTimesheetId, setNextTimesheetId] = useState<string | null>(null);
-	const [alignRight, setAlignRight] = useState(false);
 	// const [alertMessage, setAlertMessage] = useState("");
 	// formatDmy, not formatDateMDY. The API overwrites both of these with
 	// "%d/%m/%Y" values as soon as it answers, so seeding them month-first left
@@ -637,6 +643,44 @@ export default function Timesheet({
 		dayIdx: number;
 	} | null>(null);
 	const [popupComment, setPopupComment] = useState<string>("");
+
+	/**
+	 * Which cell's note is being edited, and the marker that opened it.
+	 *
+	 * Separate from popupCell on purpose: that one belongs to the hours commit
+	 * path. Notes write straight to entries and become part of the unsaved
+	 * changes, so Save sends them along with the hours.
+	 */
+	const [noteTarget, setNoteTarget] = useState<{
+		entryId: string;
+		dayIdx: number;
+		anchor: HTMLElement;
+	} | null>(null);
+
+	/**
+	 * Height of the sticky week header, published to CSS as --topbar-h.
+	 *
+	 * The grid's thead is sticky in the same scroll container, so it has to
+	 * start below this bar. Pinned at top: 0 it sat behind the bar, which has a
+	 * higher z-index, and the column names vanished as soon as you scrolled.
+	 */
+	const [topbarHeight, setTopbarHeight] = useState(62);
+
+	const setCellNote = (entryId: string, dayIdx: number, note: string) => {
+		setEntries((prev) =>
+			prev.map((x) =>
+				x.id !== entryId
+					? x
+					: {
+						...x,
+						comments: Object.assign([], x.comments ?? [], {
+							[dayIdx]: note,
+						}),
+					}
+			)
+		);
+		setNoteTarget(null);
+	};
 	const popupRef = useRef<HTMLDivElement | null>(null);
 
 	const openPopup = (entryId: string, dayIdx: number) => {
@@ -704,12 +748,6 @@ export default function Timesheet({
 			isNonWorking,
 			isOver8,
 		});
-	};
-
-	const onFocusCell = (e: any) => {
-		const rect = e.target.getBoundingClientRect();
-		const spaceRight = window.innerWidth - rect.right;
-		setAlignRight(spaceRight < 320);
 	};
 
 	const applyHolidayChange = () => {
@@ -1313,6 +1351,20 @@ export default function Timesheet({
 	const rowTotal = (e: any) =>
 		e.hours.reduce((s: any, n: any) => s + (n || 0), 0);
 
+	/**
+	 * Whether the Actions column is present.
+	 *
+	 * Derived once rather than recomputed inline in the header, because the
+	 * colgroup, the header, every row and the totals row all have to agree. They
+	 * did not: only the header tested it, so the column had no declared width
+	 * and the totals row had no cell for it.
+	 */
+	const showActions = entries.some((e) => e.can_approve === true);
+
+	// Sticky-right belongs to whichever column is genuinely last.
+	const totalColClass = showActions ? "" : styles.lastCol;
+	const edgeColClass = styles.lastCol;
+
 	/** Distinct projects on this week, for the summary strip. */
 	const projectCount = useMemo(
 		() =>
@@ -1675,7 +1727,10 @@ export default function Timesheet({
 
 	/* ===== UI ===== */
 	return (
-		<div className={styles.wrap}>
+		<div
+			className={styles.wrap}
+			style={{ "--topbar-h": `${topbarHeight}px` } as CSSProperties}
+		>
 			{!periodStartOverride && (
 				<div className={styles.header}>
 					<div>
@@ -1699,6 +1754,8 @@ export default function Timesheet({
 				onAddEntry={handleOpenAddEntry}
 				addEntryLabel={projectLoading ? "Loading…" : "Add entry"}
 				busy={saving}
+				loading={loading}
+				onHeightChange={setTopbarHeight}
 				trailing={
 					(role === "vendor" || role === "msp") && agencyName ? (
 						<span className={styles.agencyName}>{agencyName}</span>
@@ -1706,7 +1763,12 @@ export default function Timesheet({
 				}
 			/>
 
-			{!loading && (
+			{/* The strip stays mounted while loading, as four placeholder cards
+			    of the same size. Hiding it meant the grid and everything below
+			    shifted up, then back down the moment data arrived. */}
+			{loading ? (
+				<SummarySkeleton />
+			) : (
 				<SummaryStrip
 					loggedHours={periodTotal}
 					targetHours={WEEK_TARGET_HOURS}
@@ -1716,7 +1778,7 @@ export default function Timesheet({
 			)}
 
 			{loading ? (
-				<CustomSkeleton height={150} />
+				<GridSkeleton dayCount={days.length || 7} rowCount={2} />
 			) : (
 				<div className={styles.tableWrapper}>
 					<table className={styles.table}>
@@ -1726,6 +1788,9 @@ export default function Timesheet({
 								<col key={i} className={styles.midCol} />
 							))}
 							<col className={styles.lastColWidth} />
+							{showActions && (
+								<col className={styles.actionsColWidth} />
+							)}
 						</colgroup>
 
 						<thead>
@@ -1774,14 +1839,14 @@ export default function Timesheet({
 								})}
 
 								<th
-									className={`${styles.th} ${styles.totalHead} ${styles.lastCol}`}
+									className={`${styles.th} ${styles.totalHead} ${totalColClass}`}
 								>
 									TOTAL
 									<br />
 									HRS
 								</th>
-								{entries.some(e => e.can_approve === true) && (
-									<th className={`${styles.th} `} style={{ width: '80px', textAlign: 'center' }}>
+								{showActions && (
+									<th className={`${styles.th} ${edgeColClass}`}>
 										Actions
 									</th>
 								)}
@@ -1804,50 +1869,33 @@ export default function Timesheet({
 									<tr key={e.id} className={styles.row}>
 										<td className={`${styles.td} ${styles.firstCol}`}>
 											<div className={styles.projTaskCell}>
-												<div className={styles.names} style={{ minWidth: 0, width: '100%' }}>
-													<div
-														className={styles.projectTitle}
-														style={{
-															overflow: "hidden",
-															textOverflow: "ellipsis",
-															whiteSpace: "nowrap",
-															display: 'flex',
-															alignItems: 'center',
-															justifyContent: 'space-between'
-														}}
-													>
+												<div className={styles.names}>
+													<div className={styles.projectTitle}>
 														<Tooltip title={e.costCenterName} arrow>
-															<span key={e.costCenterName}>
-																{e.costCenterName}
-															</span>
+															<span key={e.costCenterName}>{e.costCenterName}</span>
 														</Tooltip>
-														{e.can_delete && (<button
-															type="button"
-															className={styles.iconBtn} // or define a small delete btn class
-															style={{ marginLeft: "8px" }}
-															onClick={() => handleDeleteEntry(e.timesheet_entry_code)}
-															title="Delete entry"
-														>
-															<LuTrash2 />
-														</button>)}
 													</div>
 
-													<div
-														className={styles.taskTitle}
-														style={{
-															overflow: "hidden",
-															textOverflow: "ellipsis",
-															whiteSpace: "nowrap",
-														}}
-													>
+													<div className={styles.taskTitle}>
 														<Tooltip title={e.chargeCodeName} arrow>
-															<span key={e.chargeCodeName}>
-																{e.chargeCodeName}
-															</span>
+															<span key={e.chargeCodeName}>{e.chargeCodeName}</span>
 														</Tooltip>
 													</div>
-
 												</div>
+
+												{/* A sibling of the names block rather than a child of the
+												    first line, so it centres against both lines instead of
+												    sitting level with the project name. */}
+												{e.can_delete && (
+													<button
+														type="button"
+														className={styles.deleteBtn}
+														onClick={() => handleDeleteEntry(e.timesheet_entry_code)}
+														title="Delete entry"
+													>
+														<LuTrash2 />
+													</button>
+												)}
 											</div>
 										</td>
 
@@ -1894,13 +1942,13 @@ export default function Timesheet({
 													style={{ position: "relative" }}
 												>
 													<div className={styles.cellStack}>
+													<span className={styles.cellBox}>
 														<input
 															type="text"
 															className={styles.hourInput}
 															value={display}
 															placeholder="0:00"
 															disabled={e.enabled?.[i] === false}
-															onClick={onFocusCell}
 															onFocus={() =>
 																e.enabled?.[i] === true && openPopup(e.id, i)
 															}
@@ -1944,61 +1992,39 @@ export default function Timesheet({
 															}}
 														/>
 
-														{focused && (
-															<div
-																className={`${styles.inlineCommentOnly} ${alignRight
-																	? styles.inlineCommentRight
-																	: ""
-																	}`}
-																ref={popupRef}
-															>
-																<textarea
-																	className={styles.inlineCommentInput}
-																	rows={1}
-																	value={popupComment}
-																	placeholder="Add comment (optional)"
-																	onChange={(e2) =>
-																		setPopupComment(e2.target.value)
-																	}
-																	onKeyDown={(e2) => {
-																		if (
-																			(e2.ctrlKey || e2.metaKey) &&
-																			e2.key === "Enter"
-																		) {
-																			e2.preventDefault();
-																			savePopup();
-																			closePopup();
-																		}
-																	}}
-																	onBlur={() => {
-																		savePopup();
-																		closePopup();
-																	}}
-																/>
-															</div>
-														)}
-													</div>
+														<NoteMarker
+															note={existingComment}
+															dayLabel={formatDayLabel(d)}
+															open={
+																noteTarget?.entryId === e.id && noteTarget?.dayIdx === i
+															}
+															disabled={!editable || e.enabled?.[i] === false}
+															onOpen={(anchor) =>
+																setNoteTarget({ entryId: e.id, dayIdx: i, anchor })
+															}
+														/>
+													</span>
 
-													{!!existingComment && (
-														<span
-															className={styles.holChip}
-															title={existingComment}
-														>
-															<BiCommentDetail />
-														</span>
-													)}
+													{/* Not a UI element. savePopup commits the hours draft as
+													    well as the comment, and the document mousedown handler
+													    decides whether it has fired by testing whether the click
+													    landed inside popupRef. This keeps that ref attached now
+													    that notes are edited in their own popover; without it
+													    every mousedown would read as outside. */}
+													{focused && <span ref={popupRef} aria-hidden />}
+												</div>
 												</td>
 											);
 										})}
 
 										<td
-											className={`${styles.td} ${styles.totalCell} ${styles.lastCol}`}
+											className={`${styles.td} ${styles.totalCell} ${totalColClass}`}
 										>
 											{rowTotal(e).toFixed(2)}
 										</td>
-										{e.can_approve && (
-											<td className={`${styles.td} ${styles.lastCol}`}>
-												<div style={{ display: "flex", gap: 8, justifyContent: 'center' }}>
+										{showActions && (
+											<td className={`${styles.td} ${edgeColClass}`}>
+												<div className={styles.rowActions}>
 													<Button
 														variant="success"
 														// size="small"
@@ -2087,11 +2113,15 @@ export default function Timesheet({
 								})}
 
 								<td
-									className={`${styles.td} ${styles.lastCol} ${styles.weekTotalCell}`}
+									className={`${styles.td} ${totalColClass} ${styles.weekTotalCell}`}
 								>
 									{periodTotal.toFixed(2)}
 									<small> / {WEEK_TARGET_HOURS}</small>
 								</td>
+								{/* Keeps the row the same length as the header. */}
+								{showActions && (
+									<td className={`${styles.td} ${edgeColClass}`} />
+								)}
 							</tr>
 						</tfoot>
 					</table>
@@ -2142,6 +2172,30 @@ export default function Timesheet({
 					) : null}
 				</div>
 			</div>
+
+			{noteTarget &&
+				(() => {
+					const entry = entries.find((x) => x.id === noteTarget.entryId);
+					if (!entry) return null;
+					const task = entry.chargeCodeName
+						? ` \u2022 ${entry.chargeCodeName}`
+						: "";
+					return (
+						<NoteEditor
+							anchor={noteTarget.anchor}
+							dayLabel={formatDayLabel(days[noteTarget.dayIdx])}
+							workLabel={`${entry.costCenterName ?? ""}${task}`}
+							initialValue={entry.comments?.[noteTarget.dayIdx] ?? ""}
+							onSave={(value) =>
+								setCellNote(noteTarget.entryId, noteTarget.dayIdx, value)
+							}
+							onRemove={() =>
+								setCellNote(noteTarget.entryId, noteTarget.dayIdx, "")
+							}
+							onClose={() => setNoteTarget(null)}
+						/>
+					);
+				})()}
 
 			<div className={panelsClass}>
 				<NotesPanel notes={weekNotes} />
