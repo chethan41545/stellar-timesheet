@@ -1,0 +1,67 @@
+/**
+ * Two-column shell for /timesheets: week rail beside the selected week.
+ *
+ * Common.tsx renders this route's outlet with no padding, so the page provides
+ * its own canvas and gutter.
+ */
+
+.page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding: 16px;
+    background: var(--ui-canvas);
+    box-sizing: border-box;
+}
+
+/* No overflow: hidden, deliberately. The mockup sets it, but the note popover
+   in the grid has to escape this box, and a clipping context here would cut it
+   off. The rail and the main column round their own outer corners instead,
+   which is the same approach Modal and FormSection already use. */
+.shell {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr);
+    background: var(--ui-surface);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-lg);
+    box-shadow: var(--ui-shadow);
+}
+
+.main {
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    border-radius: 0 var(--ui-radius-lg) var(--ui-radius-lg) 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ui-line-strong) transparent;
+}
+
+.main::-webkit-scrollbar {
+    width: 8px;
+}
+
+.main::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.main::-webkit-scrollbar-thumb {
+    background: var(--ui-line-strong);
+    border-radius: 8px;
+}
+
+.placeholder {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 40px;
+    font-size: 13px;
+    color: var(--ui-ink-3);
+}
+
+@media (max-width: 1200px) {
+    .shell {
+        grid-template-columns: 232px minmax(0, 1fr);
+    }
+}

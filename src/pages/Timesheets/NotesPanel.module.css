@@ -1,0 +1,64 @@
+/**
+ * "Notes this week", per design/timesheet-redesign.html.
+ *
+ * Replaces an Entries table that rebuilt the entire grid day by day underneath
+ * the grid. This lists only the cells that actually carry a note, which is the
+ * one thing the grid itself cannot show in full.
+ */
+
+.row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 9px 0;
+    border-top: 1px solid var(--ui-line);
+    font-size: 12px;
+}
+
+.date {
+    width: 92px;
+    flex-shrink: 0;
+    color: var(--ui-ink-2);
+    font-variant-numeric: tabular-nums;
+}
+
+.work {
+    width: 190px;
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--ui-ink);
+    min-width: 0;
+}
+
+/* The task, under the project name. em rather than a div because the row is a
+   baseline-aligned flex line and a block child would break the alignment. */
+.task {
+    display: block;
+    font-style: normal;
+    font-weight: 400;
+    font-size: 10.5px;
+    color: var(--ui-ink-3);
+}
+
+.text {
+    flex: 1;
+    min-width: 0;
+    color: var(--ui-ink-2);
+    line-height: 1.5;
+}
+
+.hours {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--ui-ink);
+}
+
+@media (max-width: 900px) {
+    .row {
+        flex-wrap: wrap;
+    }
+
+    .work {
+        width: auto;
+    }
+}

@@ -1,0 +1,92 @@
+/**
+ * Four-figure summary above the grid, per design/timesheet-redesign.html.
+ *
+ * Icon backgrounds are classes rather than the mockup's inline
+ * style="background:var(--ui-amber)", so the variance card can change tone
+ * with its own state.
+ */
+
+.summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    padding: 16px 20px 4px;
+}
+
+.card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 13px;
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-xs);
+}
+
+.icon {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    color: #fff;
+    font-size: 15px;
+    flex-shrink: 0;
+}
+
+.toneNavy {
+    background: var(--ui-navy-800);
+}
+
+.toneAmber {
+    background: var(--ui-amber);
+}
+
+.toneGreen {
+    background: var(--ui-green);
+}
+
+.toneTeal {
+    background: var(--ui-teal);
+}
+
+.toneViolet {
+    background: var(--ui-violet);
+}
+
+.body {
+    min-width: 0;
+}
+
+.label {
+    display: block;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--ui-ink-3);
+}
+
+.value {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    margin-top: 2px;
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    color: var(--ui-ink);
+}
+
+.unit {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ui-ink-3);
+}
+
+/* For a word rather than a number, so "On target" does not sit at 18px. */
+.valueText {
+    font-size: 13px;
+}

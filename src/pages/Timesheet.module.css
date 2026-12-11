@@ -270,25 +270,24 @@
 }
 
 
-.weekendHead {
-	background: #e6f4f1!important;
-	color: #0b2540 !important;
-	border-left: 1px solid rgba(13, 76, 136, 0.04);
-	border-right: 1px solid rgba(13, 76, 136, 0.04);
-}
-
-.weekendCell {
-	background: #fbfdff !important;
-	color: #0b2540 !important;
-}
-
-.weekendCell .hourInput {
-	background: #fffdfa !important;
-}
-
+/* Non-working days are hatched, not tinted. A flat pastel fill reads as a
+   highlight, which is the opposite of the intent: these columns are off and
+   not editable. A diagonal hatch says "not a surface you write on". */
 .weekendHead,
-.weekendCell {
-	box-shadow: inset -1px 0 0 rgba(14, 116, 248, 0.03);
+.weekendCell,
+.holidayHead,
+.holidayCell {
+	background: repeating-linear-gradient(45deg, #fafbfe, #fafbfe 6px, #f2f5fb 6px, #f2f5fb 12px) !important;
+	color: var(--ui-ink-3) !important;
+}
+
+/* The input keeps no surface of its own on an off day, so the hatch reads
+   through it as one unbroken column. */
+.weekendCell .hourInput,
+.holidayCell .hourInput {
+	background: transparent !important;
+	border-color: transparent !important;
+	color: var(--ui-ink-3) !important;
 }
 
 .todayCell {
@@ -1056,14 +1055,10 @@
 /* Weekend header (already styled above) */
 
 /* ===== NEW: Holiday styling ===== */
+/* Background handled with the weekend rule above; a holiday is distinguished
+   by its amber HOLIDAY tag rather than by a different fill. */
 .holidayHead {
-	background: #ffedcb !important;
-	color: #e19e20 !important;
 	position: relative;
-}
-
-.holidayCell {
-	background: #FDFCF6 !important;
 }
 
 .holidayBadge {
@@ -1549,4 +1544,239 @@
     font-size: 11.5px;
     font-weight: 500;
     color: #c0344d;
+}
+
+/* Agency name beside the status pill, for vendor and msp roles. Replaces an
+   inline style="fontWeight:500;color:#0b1324" on the old topbar. */
+.agencyName {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ui-ink-2);
+}
+/* ---------------- grid column heads ---------------- */
+
+/* Replaces .headTop / .headBottom, which rendered month/day. */
+.dowLine {
+	display: block;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0;
+	color: var(--ui-ink);
+}
+
+.dateLine {
+	display: block;
+	font-size: 9.5px;
+	letter-spacing: .3px;
+	color: var(--ui-ink-3);
+}
+
+.offTag {
+	display: block;
+	margin-top: 3px;
+	font-size: 8.5px;
+	font-weight: 700;
+	letter-spacing: .5px;
+	color: var(--ui-ink-3);
+}
+
+.holidayTag {
+	color: #a9680a;
+}
+/* ==================================================================
+   GRID REDESIGN  (design/timesheet-redesign.html)
+   Overrides the rules above. See the note at the top of this block.
+   ================================================================== */
+
+/* The table sits in a card. It was flush against the page before, so the grid
+   had no edge and ran into the panels below it. */
+.tableWrapper {
+	margin: 14px 20px 0;
+	border: 1px solid var(--ui-line);
+	border-radius: var(--ui-radius-lg);
+	background: var(--ui-surface);
+	box-shadow: var(--ui-shadow-sm);
+	padding-bottom: 0;
+}
+
+/* Column widths were 108px for the project, 58px per day and 55px for the
+   total, which is why every cell looked squeezed. A 68px hour input needs ~92px
+   of column to breathe. */
+.firstColWidth {
+	width: 236px !important;
+}
+
+.midCol {
+	width: 92px !important;
+	max-width: none !important;
+}
+
+.lastColWidth {
+	width: 104px !important;
+}
+
+/* Head: tinted, centred, small caps. Two classes so this beats .firstCol's
+   background, which otherwise paints the corner cell white. */
+.th {
+	background: var(--ui-navy-050);
+	border-bottom: 1px solid var(--ui-line);
+	color: var(--ui-ink-2);
+	text-align: center;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: .6px;
+	text-transform: uppercase;
+	line-height: 1.5;
+	padding: 10px;
+}
+
+.th.firstCol,
+.th.lastCol {
+	background: var(--ui-navy-050);
+}
+
+.th.firstCol {
+	text-align: left;
+	padding-left: 16px;
+}
+
+.td {
+	border-bottom: 1px solid var(--ui-line);
+	padding: 10px;
+	text-align: center;
+}
+
+.td.firstCol {
+	text-align: left;
+	padding-left: 16px;
+}
+
+/* Total column tinted, matching the head, so the week's figures read as a
+   summary rather than another day. */
+.totalCol,
+.td.totalCol {
+	background: var(--ui-navy-050);
+	text-align: center;
+}
+
+.projectTitle {
+	font-size: 12.5px;
+	font-weight: 600;
+	color: var(--ui-ink);
+}
+
+.taskTitle {
+	margin-top: 2px;
+	font-size: 10.5px;
+	color: var(--ui-ink-3);
+}
+
+.hourInput {
+	width: 68px;
+	height: 36px;
+	padding: 0;
+	text-align: center;
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--ui-ink);
+	background: var(--ui-surface);
+	border: 1px solid var(--ui-line-strong);
+	border-radius: 8px;
+	outline: none;
+}
+
+.hourInput:hover:not(:disabled):not([readonly]) {
+	border-color: var(--ui-navy-600);
+}
+
+.hourInput:focus {
+	border-color: var(--ui-navy-800);
+	box-shadow: var(--ui-focus-ring);
+}
+
+/* ---------------- totals row ---------------- */
+
+.footLabel {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: var(--ui-ink);
+}
+
+.dayTotal {
+	display: inline-flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+.dayTotal b {
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Hours against the 8h day, so a short day is visible without arithmetic.
+   This row used to be numbers alone. */
+.dayBar {
+	width: 44px;
+	height: 3px;
+	border-radius: var(--ui-pill);
+	background: #e3e9f4;
+	overflow: hidden;
+}
+
+.dayBar span {
+	display: block;
+	height: 100%;
+}
+
+.onTarget b {
+	color: #0f8f54;
+}
+
+.onTarget .dayBar span {
+	background: var(--ui-green);
+}
+
+.under b {
+	color: #a9680a;
+}
+
+.under .dayBar span {
+	background: var(--ui-amber);
+}
+
+.weekTotalCell {
+	font-size: 15px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+	background: var(--ui-navy-050);
+	color: var(--ui-ink);
+}
+
+.weekTotalCell small {
+	font-size: 10px;
+	font-weight: 600;
+	color: var(--ui-ink-3);
+}
+
+/* Thin scrollbars. The default chrome between the two panes read as a heavy
+   dark band splitting the shell. */
+.tableWrapper {
+	scrollbar-width: thin;
+	scrollbar-color: var(--ui-line-strong) transparent;
+}
+
+.tableWrapper::-webkit-scrollbar {
+	height: 8px;
+}
+
+.tableWrapper::-webkit-scrollbar-track {
+	background: transparent;
+}
+
+.tableWrapper::-webkit-scrollbar-thumb {
+	background: var(--ui-line-strong);
+	border-radius: 8px;
 }

@@ -1,0 +1,98 @@
+/**
+ * Collapsible panel below the grid, per design/timesheet-redesign.html.
+ *
+ * Native <details>/<summary>, so disclosure needs no state and comes with
+ * keyboard and screen-reader behaviour already correct.
+ */
+
+.panels {
+    padding: 16px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.panel {
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-surface);
+    box-shadow: var(--ui-shadow-xs);
+}
+
+.summary {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 13px 16px;
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ui-ink);
+    list-style: none;
+}
+
+/* Safari and Chrome draw their own triangle; this removes it in favour of the
+   chevron below, which can be animated. */
+.summary::-webkit-details-marker {
+    display: none;
+}
+
+.summary:focus-visible {
+    outline: none;
+    box-shadow: var(--ui-focus-ring);
+    border-radius: var(--ui-radius);
+}
+
+.countTag {
+    padding: 2px 8px;
+    border-radius: var(--ui-pill);
+    background: var(--ui-navy-100);
+    color: var(--ui-navy-800);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+/* When there is nothing to show, the panel says so on its own line rather than
+   making the reader open it to find out. */
+.emptyTag {
+    margin-left: auto;
+    margin-right: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ui-ink-3);
+}
+
+.chev {
+    margin-left: auto;
+    display: grid;
+    place-items: center;
+    color: var(--ui-ink-3);
+    font-size: 16px;
+    transition: transform 160ms var(--ui-ease);
+}
+
+/* Pushed left when an emptyTag has already claimed the auto margin. */
+.emptyTag ~ .chev {
+    margin-left: 0;
+}
+
+.panel[open] .chev {
+    transform: rotate(180deg);
+}
+
+.body {
+    padding: 2px 16px 14px;
+}
+
+.empty {
+    margin: 0;
+    padding: 10px 0 4px;
+    font-size: 12px;
+    color: var(--ui-ink-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chev {
+        transition: none;
+    }
+}

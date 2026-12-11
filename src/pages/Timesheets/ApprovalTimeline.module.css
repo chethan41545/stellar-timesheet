@@ -1,0 +1,146 @@
+/**
+ * Per-project approval history, per design/timesheet-redesign.html.
+ *
+ * Approval happens per TimesheetEntry and TimesheetHistory records each change
+ * separately, which is why "Partially approved" exists as a status. The
+ * timeline therefore shows which project each event concerned and who acted on
+ * it, rather than treating the week as one approvable unit.
+ */
+
+.timeline {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0 0 0 4px;
+}
+
+.item {
+    position: relative;
+    display: flex;
+    gap: 13px;
+    padding: 0 0 18px 0;
+}
+
+.item:last-child {
+    padding-bottom: 2px;
+}
+
+/* The rail connecting one event to the next. Not drawn after the last item,
+   or it would trail off into empty space. */
+.item:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 20px;
+    bottom: 0;
+    width: 2px;
+    background: var(--ui-line);
+}
+
+.dot {
+    position: relative;
+    z-index: 1;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    border-radius: 50%;
+    color: #fff;
+    font-size: 10px;
+    /* A ring in the surface colour, so the dot punches a hole in the rail
+       rather than sitting on top of it. */
+    box-shadow: 0 0 0 3px var(--ui-surface);
+}
+
+.submit {
+    background: var(--ui-navy-800);
+}
+
+.changes {
+    background: var(--ui-coral);
+}
+
+.approve {
+    background: var(--ui-green);
+}
+
+.neutralDot {
+    background: var(--ui-ink-3);
+}
+
+.body {
+    flex: 1;
+    min-width: 0;
+}
+
+.head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.action {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ui-ink);
+}
+
+.project {
+    padding: 2px 8px;
+    border-radius: var(--ui-pill);
+    background: var(--ui-canvas);
+    border: 1px solid var(--ui-line-strong);
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ui-ink-2);
+}
+
+.when {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--ui-ink-3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.who {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: var(--ui-ink-2);
+}
+
+.avatar {
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: .3px;
+    flex-shrink: 0;
+}
+
+.comment {
+    margin: 7px 0 0;
+    padding: 9px 11px;
+    border-left: 2px solid var(--ui-navy-600);
+    border-radius: 0 8px 8px 0;
+    background: var(--ui-navy-050);
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ui-ink-2);
+}
+
+/* A rejection comment is the one the reader must act on, so it is tinted
+   rather than left the same as an informational note. */
+.commentAlert {
+    border-left-color: var(--ui-coral);
+    background: rgba(255, 92, 122, 0.06);
+}

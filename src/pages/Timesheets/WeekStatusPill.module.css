@@ -1,0 +1,63 @@
+/**
+ * Status pill, per design/timesheet-redesign.html.
+ *
+ * Separate from src/shared/ui/StatusPill because that one derives its colour
+ * from getStatusColor, which cannot distinguish "partially approved" from
+ * "approved". It is also a different shape: this is a compact 10.5px pill for
+ * use inline beside a heading or inside a card.
+ */
+
+.pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: var(--ui-pill);
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+}
+
+.draft {
+    color: #3f51b5;
+    background: rgba(63, 81, 181, 0.1);
+    border: 1px solid rgba(63, 81, 181, 0.26);
+}
+
+.pending {
+    color: #a9680a;
+    background: rgba(245, 165, 36, 0.13);
+    border: 1px solid rgba(245, 165, 36, 0.3);
+}
+
+.approved {
+    color: #0f8f54;
+    background: rgba(22, 193, 114, 0.1);
+    border: 1px solid rgba(22, 193, 114, 0.28);
+}
+
+.rejected {
+    color: #c0344d;
+    background: rgba(255, 92, 122, 0.09);
+    border: 1px solid rgba(255, 92, 122, 0.26);
+}
+
+.partial {
+    color: #6b4ad0;
+    background: rgba(124, 92, 255, 0.1);
+    border: 1px solid rgba(124, 92, 255, 0.28);
+}
+
+.neutral {
+    color: var(--ui-ink-2);
+    background: var(--ui-canvas);
+    border: 1px solid var(--ui-line-strong);
+}

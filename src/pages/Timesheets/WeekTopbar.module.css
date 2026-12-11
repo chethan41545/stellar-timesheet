@@ -1,0 +1,132 @@
+/**
+ * Sticky header for the selected week, per design/timesheet-redesign.html.
+ *
+ * Replaces a topbar whose controls branched on the route: week arrows rendered
+ * only when an :id was present, and Copy / Add entry only when it was absent,
+ * so whichever view you were in was missing half the header. Navigation is now
+ * unconditional and the actions key off what the viewer can do.
+ */
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 20px;
+    /* Translucent so grid rows scrolling under it stay faintly visible,
+       which is what keeps a sticky bar from looking like a seam. */
+    background: rgba(255, 255, 255, 0.93);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--ui-line);
+    flex-wrap: wrap;
+}
+
+.weekNav {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.navBtn {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px;
+    background: var(--ui-surface);
+    color: var(--ui-ink-2);
+    cursor: pointer;
+    font-size: 15px;
+}
+
+.navBtn:hover:not(:disabled) {
+    background: var(--ui-navy-050);
+    border-color: var(--ui-navy-600);
+    color: var(--ui-navy-800);
+}
+
+.navBtn:focus-visible {
+    outline: none;
+    box-shadow: var(--ui-focus-ring);
+}
+
+.navBtn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.rangeLabel {
+    margin: 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    white-space: nowrap;
+    color: var(--ui-ink);
+}
+
+.agency {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ui-ink-2);
+}
+
+.spacer {
+    flex: 1;
+}
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 140ms var(--ui-ease), border-color 140ms var(--ui-ease);
+}
+
+.btn:focus-visible {
+    outline: none;
+    box-shadow: var(--ui-focus-ring);
+}
+
+.btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.primary {
+    background: var(--ui-navy-800);
+    color: #fff;
+    box-shadow: var(--ui-shadow-accent);
+}
+
+.primary:hover:not(:disabled) {
+    background: var(--ui-navy-700);
+}
+
+.ghost {
+    background: transparent;
+    color: var(--ui-ink-2);
+    border-color: var(--ui-line-strong);
+}
+
+.ghost:hover:not(:disabled) {
+    background: var(--ui-navy-050);
+    color: var(--ui-navy-800);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn {
+        transition: none;
+    }
+}

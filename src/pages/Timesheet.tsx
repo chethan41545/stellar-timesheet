@@ -1,6 +1,19 @@
 // Timesheet.tsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./Timesheet.module.css";
+import WeekTopbar from "./Timesheets/WeekTopbar";
+import SummaryStrip from "./Timesheets/SummaryStrip";
+import { panelsClass } from "./Timesheets/Panel";
+import NotesPanel, { type WeekNote } from "./Timesheets/NotesPanel";
+import ApprovalTimeline from "./Timesheets/ApprovalTimeline";
+import {
+	DAY_TARGET_HOURS,
+	WEEK_TARGET_HOURS,
+	dayDateShort,
+	dayOfWeekShort,
+	formatDayLabel,
+	formatDmy,
+} from "./Timesheets/weekFormat";
 import "../shared/ui/theme.css";
 // Aliased: this file already declares a local Modal component below.
 import UiModal from "../shared/ui/Modal/Modal";
@@ -84,6 +97,12 @@ type TimesheetProps = {
 	freqOverride?: Frequency;
 	onReloadPeriods?: () => void;
 	timesheetCode?: string;
+	/**
+	 * Supplied when this renders inside the /timesheets shell, where the parent
+	 * owns the selected week. Its presence is what makes week navigation move
+	 * the rail instead of leaving the page.
+	 */
+	onSelectWeek?: (code: string) => void;
 };
 
 /* ========= Helpers ========= */
@@ -97,17 +116,6 @@ function addDays(d: Date, days: number) {
 	x.setDate(x.getDate() + days);
 	x.setHours(0, 0, 0, 0);
 	return x;
-}
-
-function buildHeaderParts(d: Date) {
-	const dd = d.getDate().toString().padStart(2, "0");
-	const mon = d
-		.toLocaleDateString("en-GB", { month: "short" })
-		.toUpperCase();
-	const dow = d
-		.toLocaleDateString("en-GB", { weekday: "short" })
-		.toUpperCase();
-	return { top: `${dd} ${mon}`, bottom: dow };
 }
 
 // Parse hours (dec, hh:mm, "30min")
@@ -136,25 +144,6 @@ function formatHours(h: number) {
 	const hh = Math.floor(total / 60);
 	const mm = (total % 60).toString().padStart(2, "0");
 	return `${hh}:${mm}`;
-}
-
-function normalizeDayMinutes(mins: number[], cap = 24 * 60) {
-	const tot = mins.reduce((s, n) => s + n, 0);
-	if (!tot || tot <= cap) return mins.slice();
-	const scaled = mins.map((m) => (m * cap) / tot);
-	const floors = scaled.map(Math.floor);
-	let rem = cap - floors.reduce((s, n) => s + n, 0);
-	const order = scaled
-		.map((v, i) => [v - Math.floor(v), i] as [number, number])
-		.sort((a, b) => b[0] - a[0])
-		.map((x) => x[1]);
-	const out = floors.slice();
-	for (const i of order) {
-		if (!rem) break;
-		out[i] += 1;
-		rem -= 1;
-	}
-	return out;
 }
 
 /* ========= Frequency helpers ========= */
@@ -233,12 +222,15 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
 const formatDateMDY = (d: Date) =>
 	`${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}/${d.getFullYear()}`;
 
-const formatDateMDYLocal = (d: Date | string) => {
-	const date = d instanceof Date ? d : new Date(d);
-	return `${pad2(date.getMonth() + 1)}/${pad2(
-		date.getDate()
-	)}/${date.getFullYear()}`;
-};
+/**
+ * A day label for people to read: "Mon 07 Dec".
+ *
+ * Note that formatDateMDY above is deliberately untouched. Its output is used
+ * as the key that matches API time records to day columns, so changing it
+ * would break the mapping rather than just the wording.
+ */
+const formatDayForDisplay = (d: Date | string) =>
+	formatDayLabel(d instanceof Date ? d : new Date(d));
 
 const parseStoredDate = (input: string | null): Date | null => {
 	const value = (input || "").trim();
@@ -550,6 +542,7 @@ export default function Timesheet({
 	freqOverride,
 	onReloadPeriods,
 	timesheetCode,
+	onSelectWeek,
 }: TimesheetProps) {
 	const role = normalize(readRole());
 	// const isCandidate = role === "employee";
@@ -583,17 +576,25 @@ export default function Timesheet({
 	const [loading, setLoading] = useState(false);
 	const [pageLoading, setPageLoading] = useState(false);
 	const [_timesheetId, setTimesheetId] = useState<number | null>(null);
-	const [prevTimesheetId, setPrevTimesheetId] = useState<number | null>(null);
-	const [nextTimesheetId, setNextTimesheetId] = useState<number | null>(null);
+	// Codes, not ids: these hold previous_timesheet_code and
+	// next_timesheet_code, which are strings like
+	// 82c8324f-3bdb-4235-8998-6745e37a2511. Typed number before, which only
+	// passed because the values went straight into a template literal.
+	const [prevTimesheetId, setPrevTimesheetId] = useState<string | null>(null);
+	const [nextTimesheetId, setNextTimesheetId] = useState<string | null>(null);
 	const [alignRight, setAlignRight] = useState(false);
 	// const [alertMessage, setAlertMessage] = useState("");
+	// formatDmy, not formatDateMDY. The API overwrites both of these with
+	// "%d/%m/%Y" values as soon as it answers, so seeding them month-first left
+	// one piece of state holding two conventions depending on when you read it,
+	// and the header then parsed 12/07 as 12 July rather than 7 December.
 	const [apiStartDate, setApiStartDate] = useState<any>(() => {
 		const { start } = readStoredRange();
-		return start ? formatDateMDY(start) : "";
+		return start ? formatDmy(start) : "";
 	});
 	const [apiEndDate, setApiEndDate] = useState<any>(() => {
 		const { end } = readStoredRange();
-		return end ? formatDateMDY(end) : "";
+		return end ? formatDmy(end) : "";
 	});
 
 	/* === Add Entry modal state + project/task API === */
@@ -936,27 +937,6 @@ export default function Timesheet({
 		}
 	};
 
-	const STATUS_COLORS: Record<string, string> = {
-		new: "#002e71",
-		"pending approval": "#FB8C00",
-		pending: "#FB8C00",
-		approved: "#34ac51",
-		rejected: "#C62828",
-		default: "#7F7F7F",
-	};
-
-	const getStatusColor = (status?: string) => {
-		if (!status) return STATUS_COLORS.default;
-		const key = status.toLowerCase();
-		if (key === "new") return STATUS_COLORS.new;
-		if (key.includes("pending")) return STATUS_COLORS.pending;
-		if (key.includes("approved")) return STATUS_COLORS.approved;
-		if (key.includes("rejected") || key.includes("reject"))
-			return STATUS_COLORS.rejected;
-		if (STATUS_COLORS[key]) return STATUS_COLORS[key];
-		return STATUS_COLORS.default;
-	};
-
 	const formatDateForApi = (d: Date) => {
 		const mm = String(d.getMonth() + 1).padStart(2, "0");
 		const dd = String(d.getDate()).padStart(2, "0");
@@ -1009,7 +989,7 @@ export default function Timesheet({
 
 				if (h < 0) {
 					toast.error(
-						`Negative hours are not allowed on ${formatDateMDYLocal(
+						`Negative hours are not allowed on ${formatDayForDisplay(
 							days[dayIdx]
 						)}.`
 					);
@@ -1018,7 +998,7 @@ export default function Timesheet({
 
 				if (h > 24) {
 					toast.error(
-						`Total hours for ${formatDateMDYLocal(
+						`Total hours for ${formatDayForDisplay(
 							days[dayIdx]
 						)} cannot exceed 24 hours.`
 					);
@@ -1027,7 +1007,7 @@ export default function Timesheet({
 
 				if (Number.isNaN(h)) {
 					toast.error(
-						`Hours must be numeric on ${formatDateMDYLocal(days[dayIdx])}.`
+						`Hours must be numeric on ${formatDayForDisplay(days[dayIdx])}.`
 					);
 					return false;
 				}
@@ -1039,7 +1019,7 @@ export default function Timesheet({
 
 			if (dayTotal > 24) {
 				toast.error(
-					`Combined hours for ${formatDateMDYLocal(
+					`Combined hours for ${formatDayForDisplay(
 						days[dayIdx]
 					)} exceed 24 hours.`
 				);
@@ -1263,29 +1243,32 @@ export default function Timesheet({
 	// };
 
 
-	const prevPeriod = () => {
-		if (!prevTimesheetId) return;
-		navigate(`/timesheets/${prevTimesheetId}`, {
+	/**
+	 * Move to an adjacent week.
+	 *
+	 * Embedded in the /timesheets shell the parent owns which week is selected,
+	 * so hand the code up and let the rail follow. Navigating would drop the
+	 * user out of the shell and onto the standalone review route. Only the
+	 * standalone route navigates.
+	 */
+	const goToWeek = (code: string | null | undefined) => {
+		if (!code) return;
+		if (onSelectWeek) {
+			onSelectWeek(code);
+			return;
+		}
+		navigate(`/timesheets/${code}`, {
 			state: {
-				timesheetId: prevTimesheetId,
-				title: prevTimesheetId,
+				timesheetId: code,
+				title: code,
 				status: candidateName,
 				replaceTab: true,
 			},
 		});
 	};
 
-	const nextPeriod = () => {
-		if (!nextTimesheetId) return;
-		navigate(`/timesheets/${nextTimesheetId}`, {
-			state: {
-				timesheetId: nextTimesheetId,
-				title: nextTimesheetId,
-				status: candidateName,
-				replaceTab: true,
-			},
-		});
-	};
+	const prevPeriod = () => goToWeek(prevTimesheetId);
+	const nextPeriod = () => goToWeek(nextTimesheetId);
 
 	const isRejected =
 		timesheetStatus === "Rejected" ||
@@ -1330,10 +1313,51 @@ export default function Timesheet({
 	const rowTotal = (e: any) =>
 		e.hours.reduce((s: any, n: any) => s + (n || 0), 0);
 
+	/** Distinct projects on this week, for the summary strip. */
+	const projectCount = useMemo(
+		() =>
+			new Set(
+				entries
+					.map((e) => e.costCenterName)
+					.filter((name): name is string => Boolean(name))
+			).size,
+		[entries]
+	);
+
+	/**
+	 * Every cell on this week that carries a note.
+	 *
+	 * This replaces the Entries panel, which rebuilt the entire grid day by day
+	 * directly underneath the grid. comments holds one string per day on each
+	 * entry, so a note is identified by its entry and its day index, and two
+	 * notes on the same project in one week are two notes.
+	 */
+	const weekNotes = useMemo<WeekNote[]>(() => {
+		const out: WeekNote[] = [];
+		entries.forEach((e, entryIdx) => {
+			days.forEach((d, dayIdx) => {
+				const note = String(e.comments?.[dayIdx] ?? "").trim();
+				if (!note) return;
+				out.push({
+					key: `${e.timesheet_entry_code ?? entryIdx}-${dayIdx}`,
+					date: d,
+					project: e.costCenterName ?? "",
+					task: e.chargeCodeName ?? "",
+					note,
+					hours: e.hours?.[dayIdx] || 0,
+				});
+			});
+		});
+		return out;
+	}, [entries, days]);
+
+	// One source of truth: the summary strip counts what the panel lists.
+	const noteCount = weekNotes.length;
+
 	// const formatDateTimeMDY = (d: string) => {
 	// 	const [dd, mm, yyyy] = d.split("/");
 	// 	const date = new Date(+yyyy, +mm - 1, +dd);
-	// 	return `${formatDateMDYLocal(date)}`;
+	// 	return `${formatDayForDisplay(date)}`;
 	// };
 
 
@@ -1660,87 +1684,36 @@ export default function Timesheet({
 				</div>
 			)}
 
-			<div className={styles.topbar}>
-				<div className={styles.leftControls}>
-					{id && (
-						<button
-							type="button"
-							className={styles.iconBtn}
-							onClick={prevPeriod}
-							aria-label="Previous period"
-							disabled={!prevTimesheetId}
-						>
-							◀
-						</button>
-					)}
-					<div className={styles.range}>
-						{periodStartOverride && periodEndOverride
-							? `${periodStartOverride} - ${periodEndOverride}`
-							: `${apiStartDate} - ${apiEndDate}`}
-					</div>
-					{id && (
-						<button
-							type="button"
-							className={styles.iconBtn}
-							onClick={nextPeriod}
-							aria-label="Next period"
-							disabled={!nextTimesheetId}
-						>
-							▶
-						</button>
-					)}
-					<span
-						style={{
-							fontWeight: "500",
-							color: getStatusColor(timesheetStatus),
-						}}
-					>
-						{timesheetStatus}
-					</span>
+			{/* Week navigation is unconditional now, and the actions key off
+			    `editable` rather than off the presence of a route param. */}
+			<WeekTopbar
+				weekStart={periodStartOverride || apiStartDate}
+				weekEnd={periodEndOverride || apiEndDate}
+				status={timesheetStatus}
+				onPrev={prevPeriod}
+				onNext={nextPeriod}
+				canGoPrev={Boolean(prevTimesheetId)}
+				canGoNext={Boolean(nextTimesheetId)}
+				canEdit={editable}
+				onCopyLastWeek={() => copyTimesheet()}
+				onAddEntry={handleOpenAddEntry}
+				addEntryLabel={projectLoading ? "Loading…" : "Add entry"}
+				busy={saving}
+				trailing={
+					(role === "vendor" || role === "msp") && agencyName ? (
+						<span className={styles.agencyName}>{agencyName}</span>
+					) : undefined
+				}
+			/>
 
-					{(role === "vendor" || role === "msp") && (
-						<span
-							style={{
-								fontWeight: "500",
-								color: "#0b1324",
-							}}
-						>
-							{agencyName}
-						</span>
-					)}
-				</div>
-
-				<div className={styles.rightControls}>
-					{!id && editable && (
-						<Button
-							label={"Copy from last week"}
-							type="button"
-							variant="secondary"
-							onClick={() => copyTimesheet()}
-							disabled={saving || !editable}
-						/>
-					)}
-					{!id && editable && (
-						<Button
-							// variant="secondary"
-							type="button"
-							label={projectLoading ? "Loading…" : "Add Entry"}
-							onClick={handleOpenAddEntry}
-						/>
-					)}
-					{/* {timesheetStatus === "Approved" && (
-						<FiDownload
-							style={{
-								fontSize: "20px",
-								fontWeight: "600",
-								cursor: "pointer",
-								marginLeft: "12px",
-							}}
-							onClick={downloadTimesheet}
-						/>
-					)} */}
-				</div>
-			</div>
+			{!loading && (
+				<SummaryStrip
+					loggedHours={periodTotal}
+					targetHours={WEEK_TARGET_HOURS}
+					projectCount={projectCount}
+					noteCount={noteCount}
+				/>
+			)}
 
 			{loading ? (
 				<CustomSkeleton height={150} />
@@ -1763,7 +1736,6 @@ export default function Timesheet({
 								</th>
 
 								{days.map((d, i) => {
-									const p = buildHeaderParts(d);
 									const wknd = isWeekend(d);
 									const isHol = holidayByDay[i];
 
@@ -1774,18 +1746,29 @@ export default function Timesheet({
 										isHol ? styles.holidayHead : "",
 									].join(" ");
 
-									const formattedDate = `${pad2(
-										d.getMonth() + 1
-									)}/${pad2(d.getDate())}`;
-
 									return (
 										<th
 											key={i}
 											className={headClass}
 											title={isHol ? "Holiday" : wknd ? "Weekend" : undefined}
 										>
-											<div className={styles.headTop}>{formattedDate}</div>
-											<div className={styles.headBottom}>{p.bottom}</div>
+											{/* Day name over date, both day-first. This used to
+											    render month/day as "12/07" while the header above
+											    read "07/12/2026", the same week in two
+											    conventions. */}
+											<span className={styles.dowLine}>
+												{dayOfWeekShort(d)}
+											</span>
+											<span className={styles.dateLine}>
+												{dayDateShort(d)}
+											</span>
+											{(isHol || wknd) && (
+												<span
+													className={`${styles.offTag} ${isHol ? styles.holidayTag : ""}`}
+												>
+													{isHol ? "HOLIDAY" : "WEEKEND"}
+												</span>
+											)}
 										</th>
 									);
 								})}
@@ -2055,32 +2038,59 @@ export default function Timesheet({
 						<tfoot>
 							<tr>
 								<td className={`${styles.td} ${styles.firstCol}`}>
-									<strong style={{ fontSize: 14 }}>
-										Total hours/
-										<br />
-										day
+									<strong className={styles.footLabel}>
+										Total hours / day
 									</strong>
 								</td>
 
-								{days.map((_, i) => (
-									<td key={i} className={`${styles.td} ${styles.totalCol}`}>
-										{formatHours(
-											clamp(
-												entries.reduce(
-													(s, e) => s + (e.hours[i] || 0),
-													0
-												),
-												0,
-												24
-											)
-										)}
-									</td>
-								))}
+								{days.map((d, i) => {
+									const dayHours = clamp(
+										entries.reduce((s, e) => s + (e.hours[i] || 0), 0),
+										0,
+										24
+									);
+									const working = isWorkingDay(d, i);
+
+									// An off day has no target, so it gets neither a bar nor a
+									// verdict colour. Marking Saturday as "under" would be
+									// telling the user off for not working the weekend.
+									const tone = !working
+										? ""
+										: dayHours >= DAY_TARGET_HOURS
+											? styles.onTarget
+											: styles.under;
+
+									const fill = Math.min(
+										100,
+										Math.round((dayHours / DAY_TARGET_HOURS) * 100)
+									);
+
+									return (
+										<td
+											key={i}
+											className={[
+												styles.td,
+												styles.totalCol,
+												!working ? styles.weekendCell : "",
+											].join(" ")}
+										>
+											<span className={`${styles.dayTotal} ${tone}`}>
+												<b>{formatHours(dayHours)}</b>
+												{working && (
+													<span className={styles.dayBar}>
+														<span style={{ width: `${fill}%` }} />
+													</span>
+												)}
+											</span>
+										</td>
+									);
+								})}
 
 								<td
-									className={`${styles.td} ${styles.totalCell} ${styles.lastCol}`}
+									className={`${styles.td} ${styles.lastCol} ${styles.weekTotalCell}`}
 								>
-									<strong>{periodTotal.toFixed(2)}</strong>
+									{periodTotal.toFixed(2)}
+									<small> / {WEEK_TARGET_HOURS}</small>
 								</td>
 							</tr>
 						</tfoot>
@@ -2133,162 +2143,9 @@ export default function Timesheet({
 				</div>
 			</div>
 
-			<div className={styles.summaryWrap}>
-				<div className={styles.summaryCol}>
-					<h3 className={styles.h3}>Entries</h3>
-					{(() => {
-						if (!entries.length)
-							return (
-								<div className={styles.empty}>No day entries yet.</div>
-							);
-						const dayRows = days
-							.map((d, idx) => {
-								const perEntry = entries
-									.map((e) => {
-										const hrs = e.hours[idx] || 0;
-										if (hrs <= 0) return null;
-										return {
-											cc: e.costCenterName,
-											code: e.chargeCodeName,
-											minutes: Math.round(hrs * 60),
-											comment: (e.comments?.[idx] || "").trim(),
-										};
-									})
-									.filter(Boolean) as {
-										cc: string;
-										code: string;
-										minutes: number;
-										comment: string;
-									}[];
-								if (!perEntry.length) return null;
-								const capped = normalizeDayMinutes(
-									perEntry.map((p) => p.minutes),
-									24 * 60
-								);
-								const items = perEntry
-									.map((p, i) => ({
-										...p,
-										minutes: capped[i],
-									}))
-									.filter((it) => it.minutes > 0);
-								const totalMinutes = items.reduce(
-									(s, it) => s + it.minutes,
-									0
-								);
-
-								return {
-									key: idx,
-									dateLabel: formatDateMDYLocal(d),
-									items,
-									totalMinutes,
-								};
-							})
-							.filter(Boolean) as Array<{
-								key: number;
-								dateLabel: string;
-								items: {
-									cc: string;
-									code: string;
-									minutes: number;
-									comment: string;
-								}[];
-								totalMinutes: number;
-							}>;
-						if (!dayRows.length)
-							return (
-								<div className={styles.empty}>No day entries yet.</div>
-							);
-						return (
-							<div className={styles.boardListWrap}>
-								<table
-									className={`${styles.boardTable} ${styles.entriesSingleRow}`}
-								>
-									<thead>
-										<tr>
-											<th>Date</th>
-											<th>Work (Project / Task)</th>
-											<th>Total</th>
-										</tr>
-									</thead>
-									<tbody>
-										{dayRows.map((r) => (
-											<tr key={r.key} className={styles.boardRow}>
-												<td className={styles.boardCellWeek}>
-													{r.dateLabel}
-												</td>
-												<td>
-													<div className={styles.workList}>
-														{r.items.map((it, i) => (
-															<div key={i} className={styles.workRow}>
-																<div
-																	className={styles.workLabel}
-																	title={`${it.cc} • ${it.code}`}
-																>
-																	<span className={styles.workCC}>
-																		{it.cc}
-																	</span>
-																	<span className={styles.workDot}>•</span>
-																	<span className={styles.workCode}>
-																		{it.code}
-																	</span>
-																</div>
-																<div className={styles.workBadges}>
-																	<span className={styles.workHours}>
-																		{formatHours(it.minutes / 60)}
-																	</span>
-																</div>
-																{it.comment && (
-																	<div className={styles.workComment}>
-																		{it.comment}
-																	</div>
-																)}
-															</div>
-														))}
-													</div>
-												</td>
-												<td className={styles.singleTotal}>
-													<strong>
-														{formatHours(r.totalMinutes / 60)}
-													</strong>
-												</td>
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						);
-					})()}
-				</div>
-
-				<div className={styles.summaryCol}>
-					<h3 className={styles.h3}>Approval History</h3>
-					{!history.length && (
-						<div className={styles.empty}>No activity yet.</div>
-					)}
-					{!!history.length && (
-						<ul className={styles.timeline}>
-							{history.map((ev: any) => (
-								<li key={ev.id} className={styles.event}>
-									<div className={styles.eventBody}>
-										<div className={styles.eventHeader}>
-											<strong>
-												{ev.status !== "Pending Approval" ? ev.status : "Submitted"}
-											</strong>
-											• {ev.by}
-										</div>
-										<div className={styles.eventMeta}>
-											{ev.at}
-
-										</div>
-									</div>
-									{ev.comment && (
-										<div className={styles.eventNote}>{ev.comment}</div>
-									)}
-								</li>
-							))}
-						</ul>
-					)}
-				</div>
+			<div className={panelsClass}>
+				<NotesPanel notes={weekNotes} />
+				<ApprovalTimeline events={history} />
 			</div>
 
 			<Dialog
